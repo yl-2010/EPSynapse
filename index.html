@@ -10,7 +10,7 @@
     <link rel="icon" href="/favicon.svg?v=logo5" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png?v=logo4" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=chat3" />
+    <link rel="stylesheet" href="/styles.css?v=chat4" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
@@ -79,7 +79,10 @@
       </svg>
     </button>
 
-    <div id="stage-loading" class="stage stage-loading" aria-live="polite">…</div>
+    <div id="stage-loading" class="stage stage-loading" role="status" aria-live="polite" aria-busy="true">
+      <p class="lg-loader-label">Loading</p>
+      <canvas class="lg-loader" width="720" height="720" aria-hidden="true"></canvas>
+    </div>
 
     <div id="stage-out" class="stage stage-out" hidden>
       <div class="stage-out-card" id="stage-out-card" data-door="">
@@ -778,13 +781,14 @@
 
     <script src="/liquid-glass.js?v=glass16"></script>
     <script src="/theme-orb.js?v=moon6"></script>
-    <script src="/app.js?v=chat1"></script>
+    <script src="/js/connecting-orb.js?v=1"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"
       integrity="sha384-cMkvdD8LoxVzGF/RPUKAcvmm49FQ0oxwDF3BGKtDXcEc+T1b2N+teh/OJfpU0jr6"
       crossorigin="anonymous"
     ></script>
-    <script src="/markdown.js?v=2"></script>
+    <script src="/markdown.js?v=3"></script>
+    <script src="/app.js?v=chat4"></script>
     <script type="module" src="/js/chat-orb.js?v=1"></script>
     <script src="/chatbot.js?v=chat3"></script>
   </body>

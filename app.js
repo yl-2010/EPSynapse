@@ -17,6 +17,12 @@
 
   const loading = document.getElementById("stage-loading");
   const stage = document.getElementById("stage-full");
+
+  function hideLoader() {
+    if (!loading) return;
+    if (typeof window.ylHideLoader === "function") window.ylHideLoader();
+    else loading.hidden = true;
+  }
   const appEl = document.getElementById("edu-app");
   const sheet = document.getElementById("settings-sheet");
   const form = document.getElementById("settings-form") || sheet.querySelector("form");
@@ -52,6 +58,8 @@
   const typeFilter = new Set(TAGS);
   const TODOS_COLLAPSED_LIMIT = 6;
   let todoExpanded = true;
+  let homeCommentsExpanded = false;
+  let classCommentsExpanded = false;
   let lastHome = {
     courses: [],
     assignments: [],
@@ -266,6 +274,39 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function markdownHtml(src) {
+    if (window.EPSMarkdown && typeof window.EPSMarkdown.render === "function") {
+      return window.EPSMarkdown.render(src);
+    }
+    return escapeHtml(src);
+  }
+
+  function typesetRich(root) {
+    if (window.EPSMarkdown && typeof window.EPSMarkdown.typeset === "function") {
+      window.EPSMarkdown.typeset(root || appEl);
+    }
+  }
+
+  function descriptionHtml(desc) {
+    const text = String(desc || "").trim();
+    if (!text) return `<p class="edu-empty">No description</p>`;
+    return `<div class="edu-detail-desc md-body">${markdownHtml(text)}</div>`;
+  }
+
+  function markdownPanelHtml(md, filterId) {
+    return `<section class="edu-panel edu-panel--desc" data-filter-id="${escapeHtml(
+      filterId
+    )}"><div class="md-body">${markdownHtml(md)}</div></section>`;
+  }
+
+  function backLinkHtml(href, filterId) {
+    return `<a class="corner circle edu-back" data-liquid-glass="circle" data-filter-id="${escapeHtml(
+      filterId || "lg-edu-back"
+    )}" data-route href="${escapeHtml(
+      href
+    )}" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>`;
   }
 
   // Scheme allowlist for URLs that came from the API, Microsoft, or storage.
@@ -1389,7 +1430,7 @@
     closeSheet();
     closeChatOverlay();
     if (!signedInViaGoogle()) return;
-    if (loading) loading.hidden = true;
+    if (loading) hideLoader();
     if (stage) stage.hidden = false;
     goTo("/");
   }
@@ -2397,28 +2438,136 @@
     return (lastHome.courses || []).filter((c) => !isHiddenClassCourse(c));
   }
 
-  function notesPanelHtml() {
-    const rows = (lastHome.notes || [])
-      .slice(0, 8)
-      .map((n) => {
-        const href = appPath(`/note/${encodeURIComponent(n.id)}`);
-        return `<li class="edu-row">
-          <a class="edu-row-link" data-route href="${escapeHtml(href)}">
-            <span class="edu-name">${escapeHtml(n.title || n.subject || "Note")}</span>
-            <span class="edu-meta">${escapeHtml(n.subject || "")}</span>
-          </a>
-        </li>`;
+  function commentStamp(row, key = "createdAt") {
+    if (key === "visibleAt") return String(row?.visibleAt || row?.createdAt || "");
+    return String(row?.[key] || "");
+  }
+
+  function commentSort(a, b, key = "createdAt") {
+    const byTime = commentStamp(b, key).localeCompare(commentStamp(a, key));
+    if (byTime !== 0) return byTime;
+    return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+  }
+
+  function commentEntryHtml(row) {
+    const text = String(row?.comment || "").trim();
+    if (!text) return "";
+    const when = formatDue(row?.createdAt);
+    const name = String(row?.todoName || "").trim();
+    const href = String(row?.href || "");
+    const nameHtml = name
+      ? `<a class="edu-comment-todo" data-route href="${escapeHtml(href)}">${name}</a>`
+      : "";
+    return `<div class="edu-comment">
+      ${nameHtml}
+      ${when ? `<p class="edu-detail-meta">${escapeHtml(when)}</p>` : ""}
+      <div class="edu-comment-body md-body">${markdownHtml(text)}</div>
+    </div>`;
+  }
+
+  function commentsPanelHtml(rows, { filterId, expandable = false, expanded = false, expandAttr = "", sortKey = "createdAt" } = {}) {
+    const list = (Array.isArray(rows) ? rows : []).filter((row) => String(row?.comment || "").trim());
+    if (!list.length) return "";
+    list.sort((a, b) => commentSort(a, b, sortKey));
+    const visible = expandable && !expanded ? list.slice(0, 3) : list;
+    const body = visible
+      .map((row, i) => {
+        const entry = commentEntryHtml(row);
+        if (!entry) return "";
+        const sep = i === 0 ? "" : `<div class="edu-comment-sep" aria-hidden="true"></div>`;
+        return `${sep}${entry}`;
       })
       .join("");
-    const list = rows
-      ? `<ul class="edu-list">${rows}</ul>`
-      : `<p class="edu-empty">Paste a note and save it</p>`;
-    return `${list}
-      <form class="edu-notes-form" id="notes-classify">
-        <textarea id="note-text" name="text" maxlength="12000" placeholder="Paste class notes" required></textarea>
-        <button type="submit" class="edu-sheet-btn edu-sheet-btn--gold" data-liquid-glass="rounded" data-filter-id="lg-edu-note-go">Classify</button>
-        <p class="edu-empty" id="note-status"></p>
-      </form>`;
+    const count = expandable && !expanded && list.length > 3 ? ` (${list.length})` : "";
+    const titleHtml = expandable
+      ? `<button type="button" class="edu-comments-toggle" ${
+          expandAttr || "data-comments-expand"
+        } aria-expanded="${expanded ? "true" : "false"}" aria-label="${
+          expanded ? "Collapse comments" : `Expand comments, ${list.length} total`
+        }">Comments${count}</button>`
+      : "";
+    return panelHtml("Comments", body, filterId, expandable ? "edu-panel--comment edu-panel--class-comments" : "edu-panel--comment", "", titleHtml);
+  }
+
+  function dayHasScheduleBlocks(day) {
+    if (isLlmSchedule()) {
+      return llmClassesOn(day).some((row) => String(row.period || row.class?.period || "").trim());
+    }
+    const bells = lastHome.schedule?.bells;
+    const letters = bells?.weekdayPeriods?.[String(day.weekday)];
+    if (Array.isArray(letters)) return letters.some((period) => String(period || "").trim());
+    return false;
+  }
+
+  function commentPostedOnSchoolDay(iso) {
+    const ms = Date.parse(String(iso || ""));
+    if (!Number.isFinite(ms)) return false;
+    const d = new Date(ms);
+    const day = {
+      y: d.getFullYear(),
+      m: d.getMonth() + 1,
+      day: d.getDate(),
+      weekday: d.getDay(),
+    };
+    return isSchoolDay(day) && dayHasScheduleBlocks(day);
+  }
+
+  /** School-day release lasts 24h. A day without blocks lasts 48h. The clock starts at visibleAt. */
+  function homeCommentStillVisible(iso, nowMs = Date.now()) {
+    const ms = Date.parse(String(iso || ""));
+    if (!Number.isFinite(ms)) return false;
+    const hours = commentPostedOnSchoolDay(iso) ? 24 : 48;
+    return nowMs - ms < hours * 60 * 60 * 1000;
+  }
+
+  function commentRowsFrom(assignments, { home = false } = {}) {
+    const rows = [];
+    (assignments || []).forEach((t) => {
+      const comments = Array.isArray(t.canvasComments) ? t.canvasComments : [];
+      const id = t.id || t.canvasId || "";
+      const href = id ? appPath(`/todo/${encodeURIComponent(id)}`) : "";
+      const tag = String(t.tag || "").trim();
+      const title = escapeHtml(t.title || "Todo");
+      const todoName = tag
+        ? `<span class="edu-tag edu-tag-${escapeHtml(tag)}">${escapeHtml(tag)}</span> ${title}`
+        : title;
+      comments.forEach((row) => {
+        const text = String(row?.comment || "").trim();
+        if (!text) return;
+        if (home && !homeCommentStillVisible(commentStamp(row, "visibleAt"))) return;
+        rows.push({
+          ...row,
+          comment: text,
+          href,
+          todoName,
+        });
+      });
+    });
+    return rows;
+  }
+
+  function homeCommentsHtml() {
+    return commentsPanelHtml(commentRowsFrom(lastHome.assignments, { home: true }), {
+      filterId: "lg-edu-home-comments",
+      expandable: true,
+      expanded: homeCommentsExpanded,
+      expandAttr: "data-home-comments-expand",
+      sortKey: "visibleAt",
+    });
+  }
+
+  function classCommentsHtml(klass) {
+    const work = (lastHome.assignments || []).filter((t) => classMatchesWork(klass, t));
+    return commentsPanelHtml(commentRowsFrom(work), {
+      filterId: "lg-edu-class-comments",
+      expandable: true,
+      expanded: classCommentsExpanded,
+      expandAttr: "data-comments-expand",
+    });
+  }
+
+  function todoCommentsHtml(todo) {
+    return commentsPanelHtml(commentRowsFrom([todo]), { filterId: "lg-edu-todo-comments" });
   }
 
   const SCHOOL_DAY_END_BUFFER_MINUTES = 15;
@@ -2743,11 +2892,11 @@
     const sections = classSections();
     const day1 = sections[0] ? dayPanelHtml(sections[0], 0) : "";
     const day2 = sections[1] ? dayPanelHtml(sections[1], 1) : "";
-    const notes = panelHtml("Notes", notesPanelHtml(), "lg-edu-notes", "edu-panel--notes");
+    const comments = homeCommentsHtml();
     const rightCol =
       day1 || day2
-        ? `${day1}${notes}${day2}`
-        : `${panelHtml("Classes", listOrEmpty(classItems.map(classRow).join(""), classEmpty), "lg-edu-classes")}${notes}`;
+        ? `${day1}${day2}${comments}`
+        : `${panelHtml("Classes", listOrEmpty(classItems.map(classRow).join(""), classEmpty), "lg-edu-classes")}${comments}`;
 
     const previewWho = PREVIEW
       ? `<header class="edu-hero">
@@ -2769,6 +2918,7 @@
       </div>
     `;
     if (typeof window.reinitLiquidGlass === "function") window.reinitLiquidGlass();
+    typesetRich(appEl);
     paintAssignmentFilters();
   }
 
@@ -2807,32 +2957,15 @@
     if (!klass) {
       appEl.classList.add("is-settled");
       appEl.innerHTML = `
-        <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
+        ${backLinkHtml(appPath("/"), "lg-edu-back-missing")}
         <p class="edu-empty">No class with that id. Upload a term schedule PDF or connect Canvas.</p>
       `;
+      if (typeof window.reinitLiquidGlass === "function") window.reinitLiquidGlass();
       return;
     }
     const work = (lastHome.assignments || []).filter((t) => classMatchesWork(klass, t));
     const open = work.filter((t) => !t.done);
     const done = work.filter((t) => t.done);
-    const nameHint = String(klass.name || "").toLowerCase();
-    const notes = (lastHome.notes || []).filter((n) => {
-      if (n.classId && n.classId === klass.id) return true;
-      if (klass.subject && n.subject === klass.subject) return true;
-      const title = String(n.title || "").toLowerCase();
-      return nameHint && title.includes(nameHint);
-    });
-    const noteRows = notes
-      .map((n) => {
-        const href = appPath(`/note/${encodeURIComponent(n.id)}`);
-        return `<li class="edu-row">
-          <a class="edu-row-link" data-route href="${escapeHtml(href)}">
-            <span class="edu-name">${escapeHtml(n.title || n.subject || "Note")}</span>
-            <span class="edu-meta">${escapeHtml(n.subject || "")}</span>
-          </a>
-        </li>`;
-      })
-      .join("");
 
     const llm = isLlmSchedule();
     const period = llm
@@ -2854,16 +2987,18 @@
       .filter(Boolean)
       .join(" · ");
     const meets = llm ? meetsPanelHtml(klass) : "";
+    const classDesc = String(klass.description || "").trim();
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
-      <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
       <header class="edu-hero edu-hero--detail${canvas ? " edu-hero--detail-canvas" : ""} edu-hero--class ${toneClass(classTone(klass))}">
         <div class="edu-hero-lead">
+          ${backLinkHtml(appPath("/"), "lg-edu-back-class")}
           <h1 class="edu-hero-title edu-hero-title--class">${period}<span class="edu-hero-class-name">${escapeHtml(fullerClassName(klass.name, courseGrade?.name))}</span></h1>
           <p class="edu-hero-sub">${escapeHtml(sub)}</p>
         </div>
         ${canvas}
       </header>
+      ${classDesc ? markdownPanelHtml(classDesc, "lg-edu-class-desc") : ""}
       <div class="edu-grid edu-grid--home">
         <div class="edu-col edu-col--main">
           ${panelHtml("TODO", listOrEmpty(todoListItemsHtml(open), "No open work for this class"), "lg-edu-todo", "", todoExpanded ? filterBarHtml("todo") : "", collapseTitle("TODO", todoExpanded))}
@@ -2871,7 +3006,7 @@
         </div>
         <div class="edu-col edu-col--side">
           ${meets}
-          ${panelHtml("Notes", listOrEmpty(noteRows, "No notes for this class yet"), "lg-edu-class-notes")}
+          ${classCommentsHtml(klass)}
           ${panelHtml(
             "Files",
             filesPanelBody(
@@ -2885,6 +3020,7 @@
       </div>
     `;
     if (typeof window.reinitLiquidGlass === "function") window.reinitLiquidGlass();
+    typesetRich(appEl);
     paintAssignmentFilters();
     refreshClassFiles(klass);
   }
@@ -2894,9 +3030,10 @@
     if (!t) {
       appEl.classList.add("is-settled");
       appEl.innerHTML = `
-        <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
+        ${backLinkHtml(appPath("/"), "lg-edu-back-missing")}
         <p class="edu-empty">That todo is not on this account.</p>
       `;
+      if (typeof window.reinitLiquidGlass === "function") window.reinitLiquidGlass();
       return;
     }
     const tag = t.tag || "HW";
@@ -2910,12 +3047,12 @@
         : "";
     const sub = [due, className].filter(Boolean).join(" · ");
     const meta = [status, due, className].filter(Boolean).join(" · ");
-    const desc = String(t.description || "");
+    const comments = todoCommentsHtml(t);
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
-      <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
       <header class="edu-hero edu-hero--detail edu-hero--detail-canvas ${toneClass(workTone(t))}">
         <div class="edu-hero-lead">
+          ${backLinkHtml(appPath("/"), "lg-edu-back-todo")}
           <h1 class="edu-hero-title"><span class="edu-tag edu-tag-${escapeHtml(tag)}">${escapeHtml(tag)}</span> ${escapeHtml(t.title || "Todo")}</h1>
           <p class="edu-hero-sub">${escapeHtml(sub)}</p>
         </div>
@@ -2928,12 +3065,13 @@
         <div class="edu-col edu-col--main">
           ${panelHtml(
             "Details",
-            `${meta ? `<p class="edu-detail-meta">${escapeHtml(meta)}</p>` : ""}<div class="edu-detail-desc">${escapeHtml(desc)}</div>${canvasHtml}`,
+            `${meta ? `<p class="edu-detail-meta">${escapeHtml(meta)}</p>` : ""}${descriptionHtml(t.description)}${canvasHtml}`,
             "lg-edu-todo-detail",
             "edu-panel--desc"
           )}
         </div>
         <div class="edu-col edu-col--side">
+          ${comments}
           ${panelHtml(
             "Files",
             filesPanelBody(
@@ -2947,6 +3085,7 @@
       </div>
     `;
     if (typeof window.reinitLiquidGlass === "function") window.reinitLiquidGlass();
+    typesetRich(appEl);
     refreshTodoFiles(t);
   }
 
@@ -3084,7 +3223,7 @@
       applyAuthGate();
       return;
     }
-    if (loading) loading.hidden = true;
+    if (loading) hideLoader();
     if (stage) stage.hidden = false;
     const route = currentRoute();
     if (route.page === "class") {
@@ -3092,8 +3231,8 @@
       return;
     }
     if (route.page === "note") {
-      await ensureNote(route.id);
-      renderNote(route.id);
+      history.replaceState({}, "", appPath("/"));
+      renderHome(lastHome);
       return;
     }
     if (route.page === "todo") {
@@ -3112,8 +3251,6 @@
       applyAuthGate();
       return;
     }
-    loading.hidden = true;
-    stage.hidden = false;
     const courses = me?.canvasConnected
       ? api("/v1/me/canvas/courses").then((r) => r.courses || []).catch(() => [])
       : Promise.resolve([]);
@@ -3484,6 +3621,11 @@
     return d.toISOString();
   }
 
+  function previewComment(id, hoursAgo, text) {
+    const at = new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+    return { id, createdAt: at, visibleAt: at, comment: text };
+  }
+
   const PREVIEW_CLASS_FILES = {
     bio: [{ id: "local:bio-handout", name: "Membrane lab handout.pdf", source: "upload" }],
     alg: [{ id: "local:alg-set", name: "Problem set 4.pdf", source: "upload" }],
@@ -3525,6 +3667,7 @@
         freePeriod: false,
         teacher: "Dr. Plover",
         room: "12",
+        description: "Lab days are **Tuesday**.\n\n- notebook\n- closed shoes",
         meetings: previewDays("08:15", "09:05"),
       },
       {
@@ -3582,7 +3725,14 @@
         courseId: "bio",
         classId: "bio",
         done: false,
-        description: "Write the question, the method, and what you expect the cells to do.",
+        description: "Write the question, the method, and what you expect the cells to do.\n\n- question\n- method\n- **cells**",
+        canvasComments: [
+          previewComment(5, 1, "The membrane sketch needs a **label** on each layer."),
+          previewComment(4, 3, "Add the method as its own step."),
+          previewComment(3, 6, "Name the solution you expect."),
+          previewComment(2, 8, "Bring the lab notebook tomorrow."),
+          previewComment(1, 40, "This comment aged off the home page."),
+        ],
       },
       {
         id: "todo-set",
@@ -4932,6 +5082,20 @@
 
   appEl.addEventListener("click", (ev) => {
     const t = ev.target;
+    const homeCommentsToggle = t.closest?.("[data-home-comments-expand]");
+    if (homeCommentsToggle) {
+      ev.preventDefault();
+      homeCommentsExpanded = !homeCommentsExpanded;
+      routeAndRender();
+      return;
+    }
+    const classCommentsToggle = t.closest?.("[data-comments-expand]");
+    if (classCommentsToggle) {
+      ev.preventDefault();
+      classCommentsExpanded = !classCommentsExpanded;
+      routeAndRender();
+      return;
+    }
     const todosToggle = t.closest?.("[data-todos-expand]");
     if (todosToggle) {
       ev.preventDefault();
