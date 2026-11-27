@@ -6,7 +6,7 @@
   const root = document.getElementById("edu-chat");
   if (!root) return;
 
-  const PREVIEW_WELCOME = "Hi Morgan. Ask me about your classes.";
+  const PREVIEW_WELCOME = "Hi Edgar. Ask me about your classes.";
 
   function isPreview() {
     if (window.__EPSYNAPSE_PREVIEW === true) return true;

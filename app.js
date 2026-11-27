@@ -2749,8 +2749,15 @@
         ? `${day1}${notes}${day2}`
         : `${panelHtml("Classes", listOrEmpty(classItems.map(classRow).join(""), classEmpty), "lg-edu-classes")}${notes}`;
 
+    const previewWho = PREVIEW
+      ? `<header class="edu-hero">
+          <h1 class="edu-hero-title">${escapeHtml(me?.googleName || me?.displayName || "")}</h1>
+          <p class="edu-hero-sub">${escapeHtml(String(lastHome.schedule?.school || ""))}</p>
+        </header>`
+      : "";
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
+      ${previewWho}
       <div class="edu-grid edu-grid--home">
         <div class="edu-col edu-col--main">
           ${panelHtml("TODO", listOrEmpty(todoRows, todoEmpty), "lg-edu-todo", "", todoExpanded ? filterBarHtml("todo") : "", collapseTitle("TODO", todoExpanded))}
@@ -3491,9 +3498,9 @@
 
   function previewMe() {
     return {
-      email: "morgan.quill@larkspur.example",
-      googleName: "Morgan Quill",
-      displayName: "Morgan Quill",
+      email: "edgar.the.eagle@eastsideprep.example",
+      googleName: "Edgar the Eagle",
+      displayName: "Edgar the Eagle",
       door: "other",
       paused: false,
       canvasConnected: false,
@@ -3650,10 +3657,10 @@
       },
       {
         id: "note-treaty",
-        title: "Larkspur treaty",
+        title: "Treaty notes",
         subject: "World History",
         classId: "hist",
-        text: "The treaty ends the maple war in the textbook. Know the terms and who signed.",
+        text: "The treaty ends the war in the textbook. Know the terms and who signed.",
       },
     ];
     const grades = [
@@ -3688,7 +3695,7 @@
       schedule: {
         source: "llm",
         noBellTimes: false,
-        school: "Larkspur Day School",
+        school: "Eastside Prep",
         termLabel: "Fall",
         todayKey: "",
       },
