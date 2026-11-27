@@ -586,6 +586,11 @@ html[data-resolved-theme="dark"] .brand-wordmark-img--dark {
   clip-path: inset(0 round calc(var(--chat-circle) / 2));
   -webkit-clip-path: inset(0 round calc(var(--chat-circle) / 2));
 }
+.yan-chat.is-open .yan-chat-pill.corner::before,
+.yan-chat.is-open .yan-chat-pill.corner.lg-refraction::after {
+  clip-path: inset(0 round var(--chat-panel-radius));
+  -webkit-clip-path: inset(0 round var(--chat-panel-radius));
+}
 
 .c-tl,
 .c-bl {
@@ -2058,6 +2063,7 @@ a.edu-score {
   --lg-read-blur: 18px;
   --lg-panel-blur: 18px;
   --chat-pad: clamp(1rem, 2.5vw, 1.6rem);
+  --chat-panel-radius: clamp(1.5rem, 4vw, 2.4rem);
   --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
   --chat-circle: var(--corner-orb);
   /* Match .c-tl size so the panel clears the top liquid-glass orbs */
@@ -2128,8 +2134,8 @@ html[data-resolved-theme="light"] .yan-chat {
   pointer-events: auto; cursor: pointer; overflow: visible;
   transition:
     left 0.7s var(--chat-spring), width 0.7s var(--chat-spring),
-    height 0.22s var(--ease), box-shadow 0.35s var(--ease),
-    transform 0.3s var(--ease);
+    height 0.22s var(--ease), border-radius 0.45s var(--ease),
+    box-shadow 0.35s var(--ease), transform 0.3s var(--ease);
 }
 /* Closed launcher is a circle. Ignore leftover --pill-h from a tall composer. */
 .yan-chat:not(.is-open) .yan-chat-pill.corner,
@@ -2138,8 +2144,10 @@ html[data-resolved-theme="light"] .yan-chat {
   min-height: var(--chat-circle);
   max-height: var(--chat-circle);
 }
+/* Open composer corners match the panel above it. Closed it stays the launcher circle. */
 .yan-chat.is-open .yan-chat-pill.corner {
   cursor: text;
+  border-radius: var(--chat-panel-radius);
   --lg-filter: none;
   background-color: rgba(var(--lg-tint-rgb), var(--lg-fallback-tint));
   backdrop-filter: blur(var(--lg-panel-blur)) saturate(1.6);

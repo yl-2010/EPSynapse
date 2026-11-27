@@ -229,6 +229,10 @@
     const column = composer.column;
     if (!field || !column) return;
     const open = state() !== "closed" && !column.hidden;
+    const circle = parseFloat(getComputedStyle(root).getPropertyValue("--chat-circle")) || 80;
+    const panelRadius = lengthPx(getComputedStyle(root).getPropertyValue("--chat-panel-radius"));
+    const radius = open ? Math.round(panelRadius || circle / 2) : Math.round(circle / 2);
+    if (composer.pill) composer.pill.setAttribute("data-lg-radius", String(radius));
     if (!open) {
       field.style.height = "";
       field.style.overflowY = "hidden";
