@@ -3633,8 +3633,19 @@
     document.documentElement.dataset.modelProvider = providerSel.value || chosen;
   }
 
-  function previewDays(start, end) {
-    return ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => ({ day, start, end }));
+  // Eastside Prep 2026 bells. Four slots a day. Mon/Fri are A-D, Tue is E-H,
+  // Wed runs D-A, Thu runs H-E. The index is which bell that letter uses.
+  function previewBellMeetings(byDay) {
+    const slots = [
+      ["08:30", "09:40"],
+      ["09:55", "11:05"],
+      ["12:25", "13:35"],
+      ["13:50", "15:00"],
+    ];
+    return Object.entries(byDay).map(([day, index]) => {
+      const pair = slots[index] || slots[0];
+      return { day, start: pair[0], end: pair[1] };
+    });
   }
 
   function previewAt(daysFromNow, hour) {
@@ -3690,8 +3701,8 @@
         freePeriod: false,
         teacher: "Dr. Plover",
         room: "12",
-        description: "Lab days are **Tuesday**.\n\n- notebook\n- closed shoes",
-        meetings: previewDays("08:15", "09:05"),
+        description: "Closed shoes on lab day.\n\n- notebook\n- closed shoes",
+        meetings: previewBellMeetings({ Mon: 0, Wed: 3, Fri: 0 }),
       },
       {
         id: "alg",
@@ -3702,29 +3713,29 @@
         freePeriod: false,
         teacher: "Mx. Fern",
         room: "4",
-        meetings: previewDays("09:15", "10:05"),
+        meetings: previewBellMeetings({ Mon: 1, Wed: 2, Fri: 1 }),
+      },
+      {
+        id: "free-c",
+        name: "Free Period",
+        period: "C",
+        term: "fall",
+        subject: "",
+        freePeriod: true,
+        teacher: "",
+        room: "",
+        meetings: previewBellMeetings({ Mon: 2, Wed: 1, Fri: 2 }),
       },
       {
         id: "hist",
         name: "World History",
-        period: "C",
+        period: "D",
         term: "fall",
         subject: "History",
         freePeriod: false,
         teacher: "Coach Bramble",
         room: "21",
-        meetings: previewDays("10:20", "11:10"),
-      },
-      {
-        id: "art",
-        name: "Studio Art",
-        period: "D",
-        term: "fall",
-        subject: "Art",
-        freePeriod: false,
-        teacher: "Ms. Nimbus",
-        room: "8",
-        meetings: previewDays("12:40", "13:30"),
+        meetings: previewBellMeetings({ Mon: 3, Wed: 0, Fri: 3 }),
       },
       {
         id: "eng",
@@ -3735,7 +3746,40 @@
         freePeriod: false,
         teacher: "Mr. Lumen",
         room: "16",
-        meetings: previewDays("13:40", "14:30"),
+        meetings: previewBellMeetings({ Tue: 0, Thu: 3 }),
+      },
+      {
+        id: "art",
+        name: "Studio Art",
+        period: "F",
+        term: "fall",
+        subject: "Art",
+        freePeriod: false,
+        teacher: "Ms. Nimbus",
+        room: "8",
+        meetings: previewBellMeetings({ Tue: 1, Thu: 2 }),
+      },
+      {
+        id: "free-g",
+        name: "Free Period",
+        period: "G",
+        term: "fall",
+        subject: "",
+        freePeriod: true,
+        teacher: "",
+        room: "",
+        meetings: previewBellMeetings({ Tue: 2, Thu: 1 }),
+      },
+      {
+        id: "free-h",
+        name: "Free Period",
+        period: "H",
+        term: "fall",
+        subject: "",
+        freePeriod: true,
+        teacher: "",
+        room: "",
+        meetings: previewBellMeetings({ Tue: 3, Thu: 0 }),
       },
     ];
     const assignments = [
