@@ -2520,8 +2520,10 @@ html.lg-chrome .yan-chat.has-panel .yan-chat-panel {
   position: relative;
   isolation: isolate;
   display: flex; align-items: baseline; gap: 0.7rem;
-  width: 100%; margin: 0; padding: 0.55rem var(--chat-history-inset);
-  border: 0; border-radius: 0; background: transparent;
+  width: calc(100% - 1.4rem);
+  margin: 0 0.7rem;
+  padding: 0.55rem 0.85rem;
+  border: 0; border-radius: 14px; background: transparent;
   color: var(--fg); font-family: var(--body); text-align: left; cursor: pointer;
 }
 .yan-chat-history-row > * {
@@ -2533,6 +2535,7 @@ html.lg-chrome .yan-chat.has-panel .yan-chat-panel {
   position: absolute;
   inset: 0;
   z-index: 0;
+  border-radius: inherit;
   pointer-events: none;
   background-image: linear-gradient(
     180deg,
@@ -2574,9 +2577,22 @@ html[data-resolved-theme="light"] .yan-chat-history-row::before {
 }
 .yan-chat-history-row:hover::before,
 .yan-chat-history-row:focus-visible::before,
-.yan-chat-history-row.is-current::before {
+.yan-chat-history-row.is-current::before,
+.yan-chat-history-row.is-unread::before {
   opacity: 0.72;
   transition: opacity 0s;
+}
+.yan-chat-history-row.is-unread::before {
+  opacity: 1;
+  background-color: rgba(var(--chat-orange-rgb), 0.22);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-resolved-theme="light"]) .yan-chat-history-row.is-unread::before {
+    background-color: rgba(var(--chat-orange-rgb), 0.28);
+  }
+}
+html[data-resolved-theme="dark"] .yan-chat-history-row.is-unread::before {
+  background-color: rgba(var(--chat-orange-rgb), 0.28);
 }
 .yan-chat-history-row:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -2676,11 +2692,17 @@ html[data-resolved-theme="light"] .yan-chat-bubble {
 .yan-chat-working {
   align-self: flex-start;
   flex-shrink: 0;
-  padding: 12px;
-  font-size: var(--text-body);
-  line-height: var(--lh-body);
-  font-weight: 400;
-  color: var(--muted);
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 18px;
+}
+.yan-chat-working-orb {
+  display: block;
+  width: 48px;
+  height: 48px;
 }
 .yan-chat-bubble[hidden] {
   display: none !important;
@@ -2860,16 +2882,172 @@ a.yan-chat-widget {
   flex: none;
   color: var(--chat-orange);
 }
-.yan-chat.is-busy .yan-chat-pill {
-  animation: yan-chat-pulse 1.2s ease-in-out infinite;
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
 }
-@keyframes yan-chat-pulse {
-  0%, 100% { box-shadow: 0 6px var(--lg-outer-shadow-blur) var(--lg-outer-shadow); }
-  50% {
-    box-shadow:
-      0 6px var(--lg-outer-shadow-blur) var(--lg-outer-shadow),
-      0 0 0 4px rgba(var(--chat-orange-rgb), 0.22);
+span.yl-beam-ring {
+  --beam-rgb: var(--chat-orange-rgb);
+  --beam-stroke-opacity: 0.95;
+  --beam-inner-opacity: 0.26;
+  --beam-bloom-opacity: 0.6;
+  --beam-hot: rgba(255, 255, 255, 0.45);
+  --beam-inner-shadow: rgba(var(--beam-rgb), 0.5);
+  --beam-edge: 28px;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-resolved-theme="light"]) span.yl-beam-ring {
+    --beam-stroke-opacity: 0.9;
+    --beam-inner-opacity: 0.34;
+    --beam-bloom-opacity: 0.75;
+    --beam-hot: rgba(255, 255, 255, 0.7);
   }
+}
+html[data-resolved-theme="dark"] span.yl-beam-ring {
+  --beam-stroke-opacity: 0.9;
+  --beam-inner-opacity: 0.34;
+  --beam-bloom-opacity: 0.75;
+  --beam-hot: rgba(255, 255, 255, 0.7);
+}
+.yan-chat-history-row > span.yl-beam-ring { --beam-edge: 10px; }
+.yan-chat-panel > span.yl-beam-ring { z-index: 4; }
+.is-beaming > span.yl-beam-ring { opacity: 1; }
+.is-beaming > span.yl-beam-ring,
+.is-beam-fading > span.yl-beam-ring {
+  animation: yl-beam-spin 1.96s linear infinite;
+}
+.yl-beam-ring::before,
+.yl-beam-ring::after,
+.yl-beam-bloom,
+.yl-beam-bloom::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.yl-beam-ring::after {
+  z-index: 2;
+  padding: 1px;
+  background:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0%, transparent 60%,
+      var(--beam-hot) 66%,
+      transparent 72%, transparent 100%
+    ),
+    var(--chat-orange, rgb(var(--beam-rgb)));
+  -webkit-mask:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: source-in, xor;
+  mask:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: intersect, exclude;
+  opacity: var(--beam-stroke-opacity);
+}
+.yl-beam-ring::before {
+  z-index: 1;
+  background: rgba(var(--beam-rgb), 0.55);
+  box-shadow: inset 0 0 9px 1px var(--beam-inner-shadow);
+  -webkit-mask-image:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(white, transparent var(--beam-edge), transparent calc(100% - var(--beam-edge)), white),
+    linear-gradient(to right, white, transparent var(--beam-edge), transparent calc(100% - var(--beam-edge)), white);
+  -webkit-mask-composite: source-in, source-over;
+  mask-image:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(white, transparent var(--beam-edge), transparent calc(100% - var(--beam-edge)), white),
+    linear-gradient(to right, white, transparent var(--beam-edge), transparent calc(100% - var(--beam-edge)), white);
+  mask-composite: intersect, add;
+  opacity: var(--beam-inner-opacity);
+}
+.yl-beam-bloom {
+  z-index: 3;
+  filter: blur(8px) saturate(1.2);
+  opacity: var(--beam-bloom-opacity);
+}
+.yl-beam-bloom::before {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0%, transparent 58%,
+    rgba(var(--beam-rgb), 0.05) 62%,
+    rgba(var(--beam-rgb), 0.15) 65%,
+    rgba(var(--beam-rgb), 0.35) 67%,
+    rgba(var(--beam-rgb), 0.65) 69%,
+    rgba(var(--beam-rgb), 1) 70%,
+    rgba(var(--beam-rgb), 1) 70.5%,
+    rgba(var(--beam-rgb), 0.65) 71.5%,
+    rgba(var(--beam-rgb), 0.35) 73%,
+    rgba(var(--beam-rgb), 0.15) 75%,
+    rgba(var(--beam-rgb), 0.05) 78%,
+    transparent 82%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+@keyframes yl-beam-spin {
+  to { --beam-angle: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-beaming > span.yl-beam-ring,
+  .is-beam-fading > span.yl-beam-ring {
+    animation: none;
+  }
+  span.yl-beam-ring { transition: none; }
+  .is-beaming > span.yl-beam-ring { opacity: 0.5; }
+  .yl-beam-ring::after {
+    background: var(--chat-orange, rgb(var(--beam-rgb)));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+  .yl-beam-ring::before,
+  .yl-beam-bloom { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .yan-chat-pill.corner, .yan-chat-panel, .yan-chat-history, .yan-chat-launcher, .yan-chat-close, .yan-chat-form, .yan-chat-history-btn, .yan-chat-send {

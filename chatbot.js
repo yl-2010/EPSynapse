@@ -48,6 +48,7 @@
       panel: column?.querySelector(".yan-chat-panel") || null,
       form: column?.querySelector(".yan-chat-form") || null,
       input: column?.querySelector(".yan-chat-input") || null,
+      pill: column?.querySelector(".yan-chat-pill") || null,
     };
   }
 
@@ -220,6 +221,7 @@
       syncComposerSize();
       refreshGlass();
     }, reduceMotion ? 0 : 420);
+    syncBeams();
   }
 
   function syncOneComposer(composer) {
@@ -363,16 +365,51 @@
 
   function writeThinking(node, text) {
     if (!node) return;
+    const label = String(text || "").trim();
+    const status = !label || label === "Thinking…" || (label.length < 48 && !/[\n\r]/.test(label));
+    if (status && node.classList.contains("yan-chat-working")) {
+      node.setAttribute("aria-label", label || "Working");
+      return;
+    }
+    destroyWorkingOrb();
+    node.classList.remove("yan-chat-working");
+    node.style.width = "";
+    node.style.height = "";
     let inner = node.querySelector(".yan-chat-bubble-in");
     if (!inner) {
+      node.querySelector(".yan-chat-working-orb")?.remove();
       inner = document.createElement("span");
       inner.className = "yan-chat-bubble-in";
       node.textContent = "";
       node.appendChild(inner);
     }
-    inner.textContent = text || "";
+    inner.textContent = label;
     scrollChatToEnd(node.parentElement);
     refreshGlassSoon();
+  }
+
+  function destroyWorkingOrb() {
+    destroyWorkingOrb._orb?.destroy();
+    destroyWorkingOrb._orb = null;
+  }
+
+  function mountWorkingOrb(node) {
+    const canvas = node?.querySelector(".yan-chat-working-orb");
+    if (!canvas || destroyWorkingOrb._orb) return;
+    const mount = () => {
+      if (destroyWorkingOrb._orb || !node.isConnected) return;
+      if (window.YLOrb && typeof window.YLOrb.mount === "function") {
+        destroyWorkingOrb._orb = window.YLOrb.mount(canvas, { size: 48 });
+      }
+    };
+    if (window.YLOrb) mount();
+    else window.addEventListener("ylorb-ready", mount, { once: true });
+  }
+
+  function dropThinking(node) {
+    if (!node) return;
+    if (node.classList.contains("yan-chat-working")) destroyWorkingOrb();
+    node.remove();
   }
 
   function writeBubble(el, role, text) {
@@ -405,10 +442,15 @@
     let think = null;
     if (thinking !== undefined) {
       think = document.createElement("div");
-      think.className = "yan-chat-bubble yan-chat-working";
+      think.className = "yan-chat-bubble yan-chat-bubble--assistant yan-chat-working";
       think.dataset.liquidGlass = "rounded";
       think.dataset.filterId = "lg-edu-chat-w-" + ++bubbleSeq;
-      writeThinking(think, thinking);
+      think.setAttribute("role", "status");
+      think.setAttribute("aria-label", "Working");
+      const canvas = document.createElement("canvas");
+      canvas.className = "yan-chat-working-orb";
+      canvas.setAttribute("aria-hidden", "true");
+      think.appendChild(canvas);
       turn.appendChild(think);
     }
     const el = document.createElement("div");
@@ -418,6 +460,7 @@
     writeBubble(el, role, text || "");
     turn.appendChild(el);
     messagesEl.appendChild(turn);
+    if (think) mountWorkingOrb(think);
     scrollChatToEnd(turn);
     refreshGlass();
     return { body: el, think };
@@ -568,6 +611,7 @@
 
   function paintMessages(list) {
     if (!messagesEl) return;
+    destroyWorkingOrb();
     messagesEl.innerHTML = "";
     list.forEach((m) => appendTurn(m.role, m.content));
     if (list.length) preferPanel = true;
@@ -733,24 +777,57 @@
   }
 
   function applyHistoryDot(row, chat) {
-    const working = Boolean(chat?.working);
+    const working =
+      Boolean(chat?.working) ||
+      (root.classList.contains("is-busy") && row.dataset.sessionId === sessionId);
     const unread = Boolean(chat?.unread) && !working;
-    let dot = row.querySelector(".yan-chat-history-dot");
+    row.classList.toggle("is-working", working);
+    row.classList.toggle("is-unread", unread);
+    row.querySelector(".yan-chat-history-dot")?.remove();
+    setBeam(row, working);
     const title = String(row.querySelector(".yan-chat-history-title")?.textContent || "Chat");
-    if (!working && !unread) {
-      dot?.remove();
-      row.setAttribute("aria-label", title);
+    const suffix = working ? ", working" : unread ? ", unread" : "";
+    row.setAttribute("aria-label", `${title}${suffix}`);
+  }
+
+  function setBeam(el, on) {
+    if (!el) return;
+    let ring = el.querySelector(":scope > .yl-beam-ring");
+    if (on) {
+      window.clearTimeout(el._ylBeamFade);
+      el.classList.remove("is-beam-fading");
+      if (el.classList.contains("is-beaming")) return;
+      if (!ring) {
+        ring = document.createElement("span");
+        ring.className = "yl-beam-ring";
+        ring.setAttribute("aria-hidden", "true");
+        const bloom = document.createElement("span");
+        bloom.className = "yl-beam-bloom";
+        ring.appendChild(bloom);
+        el.appendChild(ring);
+        void ring.offsetWidth;
+      }
+      el.classList.add("is-beaming");
       return;
     }
-    if (!dot) {
-      dot = document.createElement("span");
-      dot.className = "yan-chat-history-dot";
-      dot.setAttribute("aria-hidden", "true");
-      row.insertBefore(dot, row.firstChild);
-    }
-    dot.classList.toggle("is-working", working);
-    dot.classList.toggle("is-unread", unread);
-    row.setAttribute("aria-label", working ? `${title}, working` : `${title}, unread`);
+    if (!el.classList.contains("is-beaming")) return;
+    el.classList.remove("is-beaming");
+    el.classList.add("is-beam-fading");
+    el._ylBeamFade = window.setTimeout(() => el.classList.remove("is-beam-fading"), 650);
+  }
+
+  function syncBeams() {
+    const working = root.classList.contains("is-busy");
+    const closed = state() === "closed";
+    setBeam(threadComposer.panel, working && !closed && showThread);
+    setBeam(historyComposer.pill, working && closed);
+    if (!historyEl) return;
+    historyEl.querySelectorAll(".yan-chat-history-row").forEach((row) => {
+      const on = working && row.dataset.sessionId === sessionId;
+      row.classList.toggle("is-working", on);
+      if (on) row.classList.remove("is-unread");
+      setBeam(row, on);
+    });
   }
 
   async function markChatRead(sid) {
@@ -912,6 +989,8 @@
     preferPanel = false;
     busy = false;
     root.classList.remove("is-busy");
+    syncBeams();
+    destroyWorkingOrb();
     if (messagesEl) messagesEl.innerHTML = "";
     try {
       localStorage.removeItem(chatKeyFor(LS_CHAT_BASE));
@@ -933,6 +1012,8 @@
     showingHistory = false;
     busy = false;
     root.classList.remove("is-busy");
+    syncBeams();
+    destroyWorkingOrb();
     if (messagesEl) messagesEl.innerHTML = "";
     if (historyEl) historyEl.innerHTML = "";
     composers.forEach((composer) => {
@@ -979,6 +1060,7 @@
     syncComposerSize();
     busy = true;
     root.classList.add("is-busy");
+    syncBeams();
 
     const headers = authHeaders();
     const gen = accountGen;
@@ -989,7 +1071,7 @@
         if (gen !== accountGen) return;
         const answer = PREVIEW_WELCOME;
         writeBubble(slot.body, "assistant", answer);
-        if (slot.think) slot.think.remove();
+        if (slot.think) dropThinking(slot.think);
         messages.push({ role: "assistant", content: answer });
         saveChat();
         await persistThread();
@@ -997,6 +1079,7 @@
         if (gen === accountGen) {
           busy = false;
           root.classList.remove("is-busy");
+          syncBeams();
           if (showingHistory) renderHistory();
           else if (sessionId) markChatRead(sessionId);
           focusOpenComposer();
@@ -1022,7 +1105,7 @@
           ? keyFailureGuide(errText)
           : errText;
         writeBubble(slot.body, "assistant", shown);
-        if (slot.think) slot.think.remove();
+        if (slot.think) dropThinking(slot.think);
         messages.pop();
         if (isKeyFailure(errText, res.status, errBody.code)) {
           rememberKeyError(shown);
@@ -1086,7 +1169,7 @@
         thought = "";
         writeBubble(slot.body, "assistant", answer);
       }
-      if (!thought && slot.think) slot.think.remove();
+      if (!thought && slot.think) dropThinking(slot.think);
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
       const askedWrite =
         /\b(add|create|write|make|save|put|upload)\b/i.test(lastUser?.content || "") &&
@@ -1116,13 +1199,14 @@
     } catch {
       if (gen !== accountGen) return;
       writeBubble(slot.body, "assistant", unreachableApiMessage());
-      if (slot.think) slot.think.remove();
+      if (slot.think) dropThinking(slot.think);
       messages.pop();
     } finally {
       // After a sign-out mid-request, resetForAccount already repainted.
       if (gen === accountGen) {
         busy = false;
         root.classList.remove("is-busy");
+        syncBeams();
         if (showingHistory) renderHistory();
         else if (sessionId) markChatRead(sessionId);
         focusOpenComposer();
