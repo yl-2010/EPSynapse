@@ -9,8 +9,8 @@
  *   (schedule-llm.js). Classes carry their printed period plus a `meetings`
  *   array of weekday/start/end when the PDF has times. No EPS bells.
  *
- * classes.json `source` is "eps-card" (default for old files), "llm", or
- * "four11" (written by the four11 path).
+ * classes.json `source` is "eps-card" (default for old files), "llm",
+ * "manual" (Canvas courses ordered by hand, no model), or "four11".
  */
 
 import { randomBytes } from "node:crypto";
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { deleteDoc, getDoc, putDoc } from "./store.js";
 import { deleteBlob, listBlobs, putBlob } from "./blobs.js";
 import { ownerIdForStudent } from "./chat-history.js";
-import { prettyCourseName } from "./canvas.js";
+import { listCourses, prettyCourseName } from "./canvas.js";
 import { applyClassAliases, loadWorkspaceMeta } from "./workspace.js";
 import { subjectFromCourseName } from "./subjects.js";
 import { normalizeDoor } from "./students.js";
@@ -49,7 +49,7 @@ const PDF_MAX_PARALLEL = 2;
 const PDF_QUEUE_WAIT_MS = 30_000;
 const PDF_UNREADABLE = "Could not read that PDF";
 const PDF_BUSY = "Busy, try again";
-export const SCHEDULE_SOURCES = ["eps-card", "llm", "four11"];
+export const SCHEDULE_SOURCES = ["eps-card", "llm", "manual", "four11"];
 const DEFAULT_SOURCE = "eps-card";
 const DEFAULT_TZ = "America/Los_Angeles";
 
@@ -607,10 +607,143 @@ export function classesFromModelSchedule(parsed) {
   return classes;
 }
 
+const MANUAL_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+function manualMeetings(previous) {
+  const rows = Array.isArray(previous?.meetings) ? previous.meetings : [];
+  if (rows.some((row) => row && row.day && row.start && row.end)) return rows;
+  return MANUAL_DAYS.map((day) => ({ day, start: "", end: "" }));
+}
+
+function cleanHiddenIds(raw) {
+  const out = [];
+  const seen = new Set();
+  for (const id of Array.isArray(raw) ? raw : []) {
+    const key = String(id || "").trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+/**
+ * Hand-ordered periods for a Canvas student with no model key.
+ * Each slot is a letter plus a course, or a free period.
+ * Hidden course ids stay off the dashboard but remain in Canvas.
+ */
+export function classesFromPeriodBoard({ slots, courses, previous, hiddenCourseIds } = {}) {
+  const catalog = new Map();
+  for (const course of Array.isArray(courses) ? courses : []) {
+    const id = String(course?.id || "").trim();
+    if (!id) continue;
+    catalog.set(id, course);
+  }
+  for (const row of Array.isArray(previous) ? previous : []) {
+    if (!row || row.freePeriod) continue;
+    const id = String(row.canvasCourseId || row.courseId || row.id || "").trim();
+    if (!id || catalog.has(id)) continue;
+    catalog.set(id, { id, name: row.name || id });
+  }
+  const hidden = new Set(cleanHiddenIds(hiddenCourseIds));
+  const usedLetters = new Set();
+  const classes = [];
+  for (const slot of Array.isArray(slots) ? slots : []) {
+    const period = String(slot?.period || "").trim().slice(0, 8);
+    if (!period) {
+      const err = new Error("Every row needs a letter.");
+      err.status = 400;
+      throw err;
+    }
+    const letter = period.toUpperCase();
+    if (usedLetters.has(letter)) {
+      const err = new Error(`Two rows use ${letter}.`);
+      err.status = 400;
+      throw err;
+    }
+    usedLetters.add(letter);
+    if (slot?.free) {
+      classes.push({
+        id: `free-${letter}`,
+        name: FREE_NAME,
+        period,
+        term: "",
+        subject: "",
+        freePeriod: true,
+        teacher: "",
+        room: "",
+        meetings: manualMeetings(null),
+      });
+      continue;
+    }
+    const courseId = String(slot?.courseId || "").trim();
+    if (!courseId || hidden.has(courseId)) continue;
+    const course = catalog.get(courseId);
+    if (!course) {
+      const err = new Error("That course is not on this Canvas account.");
+      err.status = 400;
+      throw err;
+    }
+    const prev = (Array.isArray(previous) ? previous : []).find(
+      (row) => !row?.freePeriod && String(row.canvasCourseId || row.courseId || row.id || "") === courseId
+    );
+    const name = prettyCourseName(String(course.name || prev?.name || courseId));
+    classes.push({
+      id: courseId,
+      canvasCourseId: courseId,
+      name,
+      period,
+      term: String(prev?.term || ""),
+      subject: String(prev?.subject || subjectFromCourseName(name) || ""),
+      freePeriod: false,
+      teacher: String(prev?.teacher || ""),
+      room: String(prev?.room || ""),
+      meetings: manualMeetings(prev),
+    });
+  }
+  if (!classes.length) {
+    const err = new Error("Add at least one class or free period.");
+    err.status = 400;
+    throw err;
+  }
+  return { classes, hiddenCourseIds: [...hidden] };
+}
+
+export async function saveManualPeriods(ownerId, student, body) {
+  const owner = String(ownerId || "").trim();
+  if (!owner) {
+    const err = new Error("Sign in first.");
+    err.status = 401;
+    throw err;
+  }
+  const stored = await loadSchedule(owner);
+  let courses = [];
+  if (student?.canvasToken && student?.canvasHost) {
+    courses = await listCourses(student.canvasHost, student.canvasToken).catch(() => []);
+  }
+  const built = classesFromPeriodBoard({
+    slots: body?.slots,
+    courses,
+    previous: stored.classes,
+    hiddenCourseIds: body?.hiddenCourseIds,
+  });
+  const payload = {
+    classes: built.classes,
+    hiddenCourseIds: built.hiddenCourseIds,
+    updated: new Date().toISOString(),
+    pdf: "",
+    source: "manual",
+    school: stored.school || "",
+    termLabel: stored.termLabel || "",
+  };
+  await writeClassesDoc(owner, payload);
+  return payload;
+}
+
 export async function loadSchedule(ownerId) {
   const raw = await getDoc(scheduleCollection(ownerId), "classes");
   if (!raw) {
-    return { classes: [], updated: "", source: "", school: "", termLabel: "", pdf: "" };
+    return { classes: [], updated: "", source: "", school: "", termLabel: "", pdf: "", hiddenCourseIds: [] };
   }
   const classes = Array.isArray(raw?.classes) ? raw.classes : [];
   return {
@@ -620,6 +753,7 @@ export async function loadSchedule(ownerId) {
     school: String(raw.school || ""),
     termLabel: String(raw.termLabel || ""),
     pdf: String(raw.pdf || ""),
+    hiddenCourseIds: cleanHiddenIds(raw.hiddenCourseIds),
   };
 }
 
@@ -796,18 +930,19 @@ export function publicSchedule(stored, bells = loadBells(), now = new Date()) {
     termLabel: String(stored?.termLabel || ""),
   };
 
-  if (source === "llm") {
-    // Not an EPS schedule: EPS bells do not apply. Use stored meetings when the
-    // PDF had times, otherwise say so instead of pretending.
-    const hasTimes = scheduleHasMeetings(stored);
+  if (source === "llm" || source === "manual") {
+    // Not an EPS schedule: EPS bells do not apply. A hand-set board still
+    // draws the day in letter order when the rows have no clock times.
+    const hasTimes = source === "llm" && scheduleHasMeetings(stored);
     const parts = zonedParts(now, DEFAULT_TZ);
     return {
       ...common,
       bells: null,
-      noBellTimes: !hasTimes,
+      noBellTimes: source === "manual" ? false : !scheduleHasMeetings(stored),
       todayKey: `${parts.year}-${parts.month}-${parts.day}`,
       meetings: hasTimes ? todayMeetingsFor({ ...stored, classes }, now) : [],
       term: "",
+      hiddenCourseIds: cleanHiddenIds(stored?.hiddenCourseIds),
     };
   }
 
@@ -876,6 +1011,27 @@ export function mountSchedule(app, { requireStudent, fail, upload }) {
         req,
       });
       return res.json(publicSchedule(stored));
+    } catch (err) {
+      return fail(res, err, err.status || 400);
+    }
+  });
+
+  app.post("/v1/me/schedule/periods", async (req, res) => {
+    try {
+      const student = await requireStudent(req, res);
+      if (!student) return;
+      const ownerId = ownerIdForStudent(student);
+      if (!ownerId) {
+        return res.status(401).json({ error: "Sign in with Google first." });
+      }
+      const stored = await saveManualPeriods(ownerId, student, req.body || {});
+      const meta = await loadWorkspaceMeta(ownerId).catch(() => ({ classAliases: {} }));
+      return res.json(
+        publicSchedule({
+          ...stored,
+          classes: applyClassAliases(stored.classes || [], meta.classAliases),
+        })
+      );
     } catch (err) {
       return fail(res, err, err.status || 400);
     }

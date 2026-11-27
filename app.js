@@ -138,11 +138,13 @@
       school: String(sched?.school || ""),
       termLabel: String(sched?.termLabel || ""),
       bells: sched?.bells || null,
+      hiddenCourseIds: Array.isArray(sched?.hiddenCourseIds) ? sched.hiddenCourseIds.map(String) : [],
     };
   }
 
   function isLlmSchedule() {
-    return String(lastHome.schedule?.source || "") === "llm";
+    const source = String(lastHome.schedule?.source || "");
+    return source === "llm" || source === "manual";
   }
 
   function clockMinutes(hhmm) {
@@ -599,7 +601,7 @@
   // paintCanvasToken because they also hide once a token is saved.
   function paintDoorCopy() {
     const door = accountDoor();
-    document.querySelectorAll('[data-pane="schedule"] [data-door]').forEach((el) => {
+    document.querySelectorAll('[data-pane="schedule"] [data-door], [data-pane="periods"] [data-door]').forEach((el) => {
       el.hidden = el.getAttribute("data-door") !== door;
     });
   }
@@ -1138,6 +1140,8 @@
     paintDoorCopy();
     const sched = document.getElementById("schedule-summary");
     if (sched) sched.textContent = scheduleSummaryText();
+    const periods = document.getElementById("period-summary");
+    if (periods) periods.textContent = periodSummaryText();
     const chat = document.getElementById("chat-summary");
     if (chat) chat.textContent = chatKeySummary();
     const canvas = document.getElementById("canvas-summary");
@@ -1215,6 +1219,10 @@
       sideEl.removeAttribute("inert");
     }
     if (name === "canvas") setStatus(document.getElementById("canvas-status"), "");
+    if (name === "periods") {
+      periodDraft = null;
+      paintPeriodBoard();
+    }
     refreshKeyStatus();
     paintCanvasToken();
     paintOnedrive();
@@ -2523,6 +2531,7 @@
   function commentRowsFrom(assignments, { home = false } = {}) {
     const rows = [];
     (assignments || []).forEach((t) => {
+      if (assignmentHidden(t)) return;
       const comments = Array.isArray(t.canvasComments) ? t.canvasComments : [];
       const id = t.id || t.canvasId || "";
       const href = id ? appPath(`/todo/${encodeURIComponent(id)}`) : "";
@@ -2654,7 +2663,13 @@
         });
       }
     }
-    return rows.sort((a, b) => (a.startMin ?? 1e9) - (b.startMin ?? 1e9));
+    return rows.sort((a, b) => {
+      if (String(lastHome.schedule?.source || "") === "manual") {
+        const order = new Map((lastHome.classes || []).map((c, i) => [String(c.id), i]));
+        return (order.get(String(a.class?.id)) ?? 999) - (order.get(String(b.class?.id)) ?? 999);
+      }
+      return (a.startMin ?? 1e9) - (b.startMin ?? 1e9);
+    });
   }
 
   function epsClassesOn(day) {
@@ -2876,8 +2891,8 @@
       notes: next.notes ?? lastHome.notes ?? [],
       grades: next.grades ?? lastHome.grades ?? [],
     };
-    const open = (lastHome.assignments || []).filter((t) => !t.done);
-    const done = (lastHome.assignments || []).filter((t) => t.done);
+    const open = (lastHome.assignments || []).filter((t) => !t.done && !assignmentHidden(t));
+    const done = (lastHome.assignments || []).filter((t) => t.done && !assignmentHidden(t));
     const todoRows = todoListItemsHtml(open);
     const classItems = homeClasses();
 
@@ -3305,6 +3320,7 @@
       todoFilesFor: "",
       todoFilesError: lastHome.todoFilesError || "",
     };
+    rememberPeriodCatalog();
     routeAndRender();
     refreshGradesWork();
   }
@@ -3865,6 +3881,7 @@
     window.__epsynapseApiBase = apiBase;
     me = previewMe();
     lastHome = previewHome();
+    rememberPeriodCatalog();
     fillProviders([
       { id: "groq", label: "Groq", recommended: true },
       { id: "gemini", label: "Gemini" },
@@ -3950,6 +3967,256 @@
 
   document.getElementById("home-open").addEventListener("click", goHome);
 
+  let periodCatalogMemo = [];
+  let periodDraft = null;
+
+  function rememberPeriodCatalog() {
+    const rows = [];
+    const seen = new Set();
+    const push = (id, name) => {
+      const key = String(id || "").trim();
+      const label = String(name || "").trim();
+      if (!key || !label || seen.has(key)) return;
+      seen.add(key);
+      rows.push({ id: key, name: label });
+    };
+    for (const course of lastHome.courses || []) push(course.id, course.name);
+    for (const klass of lastHome.classes || []) {
+      if (klass.freePeriod) continue;
+      push(klass.canvasCourseId || klass.courseId || klass.id, klass.name);
+    }
+    if (!rows.length) return;
+    if ((lastHome.courses || []).length) {
+      periodCatalogMemo = rows;
+      return;
+    }
+    const map = new Map(periodCatalogMemo.map((row) => [row.id, row]));
+    for (const row of rows) map.set(row.id, row);
+    periodCatalogMemo = [...map.values()];
+  }
+
+  function periodCatalogRows() {
+    rememberPeriodCatalog();
+    return periodCatalogMemo;
+  }
+
+  function hiddenCourseIdSet() {
+    return new Set((lastHome.schedule?.hiddenCourseIds || []).map(String));
+  }
+
+  function assignmentHidden(item) {
+    const hidden = hiddenCourseIdSet();
+    if (!hidden.size || !item) return false;
+    const id = String(item.courseId || item.classId || "");
+    return Boolean(id && hidden.has(id));
+  }
+
+  function periodSummaryText() {
+    if (isEpsDoor()) return "Term card";
+    const rows = lastHome.classes || [];
+    if (!rows.length) return periodCatalogRows().length ? "Set letters" : "After Canvas";
+    return rows.length === 1 ? "1 period" : `${rows.length} periods`;
+  }
+
+  function nextPeriodLetter(used) {
+    for (const letter of ["A", "B", "C", "D", "E", "F", "G", "H"]) {
+      if (!used.has(letter)) return letter;
+    }
+    return String(used.size + 1);
+  }
+
+  function freshPeriodDraft() {
+    const slots = [];
+    const used = new Set();
+    for (const klass of lastHome.classes || []) {
+      const period = String(klass.period || "").trim();
+      if (period) used.add(period.toUpperCase());
+      slots.push({
+        period,
+        courseId: klass.freePeriod ? "" : String(klass.canvasCourseId || klass.courseId || klass.id || ""),
+        free: Boolean(klass.freePeriod),
+      });
+    }
+    if (!slots.length) {
+      for (const row of periodCatalogRows()) {
+        const period = nextPeriodLetter(used);
+        used.add(period);
+        slots.push({ period, courseId: row.id, free: false });
+      }
+    }
+    return { slots };
+  }
+
+  function readPeriodDraftFromDom() {
+    const board = document.getElementById("period-board");
+    if (!board) return periodDraft;
+    const slots = [...board.querySelectorAll("[data-period-slot]")].map((row) => ({
+      period: row.querySelector(".period-letter")?.value.trim() || "",
+      courseId: row.getAttribute("data-course-id") || "",
+      free: row.getAttribute("data-free") === "1",
+    }));
+    return { slots };
+  }
+
+  function paintPeriodBoard() {
+    const board = document.getElementById("period-board");
+    if (!board || isEpsDoor()) return;
+    if (!periodDraft) periodDraft = freshPeriodDraft();
+    const catalog = new Map(periodCatalogRows().map((row) => [row.id, row]));
+    const placed = new Set(periodDraft.slots.filter((slot) => !slot.free && slot.courseId).map((slot) => slot.courseId));
+    const courses = periodCatalogRows()
+      .map((row) => {
+        const on = placed.has(row.id);
+        return `<label class="period-course">
+          <input type="checkbox" data-period-course="${escapeHtml(row.id)}" ${on ? "checked" : ""} />
+          <span class="period-name">${escapeHtml(row.name)}</span>
+        </label>`;
+      })
+      .join("");
+    const order = periodDraft.slots
+      .map((slot, index) => {
+        const name = slot.free ? "Free period" : catalog.get(slot.courseId)?.name || slot.courseId;
+        return `<div class="period-row" data-period-slot data-free="${slot.free ? "1" : "0"}" data-course-id="${escapeHtml(slot.courseId)}">
+          <input class="period-letter" maxlength="8" value="${escapeHtml(slot.period)}" aria-label="Period letter" />
+          <span class="period-name">${escapeHtml(name)}</span>
+          <button type="button" class="period-move" data-period-up="${index}" aria-label="Move up">Up</button>
+          <button type="button" class="period-move" data-period-down="${index}" aria-label="Move down">Down</button>
+        </div>`;
+      })
+      .join("");
+    const empty = periodCatalogRows().length
+      ? ""
+      : `<p class="set-hint">Connect Canvas first. Courses show up here, and you can set the letters without a model key.</p>`;
+    board.innerHTML = `${empty}
+      ${courses ? `<p class="period-block">Courses</p>${courses}` : ""}
+      ${order ? `<p class="period-block">Order</p>${order}` : ""}`;
+  }
+
+  function setPeriodStatus(msg) {
+    const status = document.getElementById("period-status");
+    if (status) status.textContent = msg || "";
+  }
+
+  function weekdayMeetings(previous) {
+    const rows = Array.isArray(previous?.meetings) ? previous.meetings : [];
+    if (rows.some((row) => row && row.day && row.start && row.end)) return rows;
+    return ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => ({ day, start: "", end: "" }));
+  }
+
+  function applyPeriodDraft(draft) {
+    const catalog = new Map(periodCatalogRows().map((row) => [row.id, row]));
+    const previous = new Map();
+    for (const klass of lastHome.classes || []) {
+      if (klass.freePeriod) continue;
+      previous.set(String(klass.canvasCourseId || klass.courseId || klass.id || ""), klass);
+    }
+    const placed = new Set();
+    const classes = [];
+    const used = new Set();
+    for (const slot of draft.slots || []) {
+      const period = String(slot.period || "").trim();
+      if (!period) {
+        const err = new Error("Every row needs a letter.");
+        throw err;
+      }
+      const letter = period.toUpperCase();
+      if (used.has(letter)) {
+        const err = new Error(`Two rows use ${letter}.`);
+        throw err;
+      }
+      used.add(letter);
+      if (slot.free) {
+        classes.push({
+          id: `free-${letter}`,
+          name: "Free Period",
+          period,
+          freePeriod: true,
+          term: "",
+          subject: "",
+          meetings: weekdayMeetings(null),
+        });
+        continue;
+      }
+      const courseId = String(slot.courseId || "");
+      const course = catalog.get(courseId);
+      if (!course) {
+        const err = new Error("That course is not on this account.");
+        throw err;
+      }
+      const prev = previous.get(courseId);
+      placed.add(courseId);
+      classes.push({
+        ...(prev || {}),
+        id: courseId,
+        canvasCourseId: courseId,
+        name: course.name,
+        period,
+        freePeriod: false,
+        meetings: weekdayMeetings(prev),
+      });
+    }
+    if (!classes.length) {
+      const err = new Error("Add at least one class or free period.");
+      throw err;
+    }
+    const hiddenCourseIds = periodCatalogRows().map((row) => row.id).filter((id) => !placed.has(id));
+    lastHome.classes = classes;
+    lastHome.schedule = {
+      ...(lastHome.schedule || {}),
+      source: "manual",
+      noBellTimes: false,
+      hiddenCourseIds,
+    };
+    periodDraft = null;
+    return { classes, hiddenCourseIds, source: "manual", noBellTimes: false, school: lastHome.schedule.school, termLabel: lastHome.schedule.termLabel };
+  }
+
+  async function savePeriodBoard() {
+    if (isEpsDoor()) return;
+    periodDraft = readPeriodDraftFromDom();
+    if (PREVIEW) {
+      try {
+        applyPeriodDraft(periodDraft);
+      } catch (err) {
+        setPeriodStatus(err.message || "Could not save periods.");
+        return;
+      }
+      setPeriodStatus("Saved.");
+      paintNavSummaries();
+      if (currentRoute().page === "home") renderHome(lastHome);
+      paintPeriodBoard();
+      return;
+    }
+    if (!signedInViaGoogle()) {
+      setPeriodStatus(NEED_GOOGLE);
+      return;
+    }
+    setPeriodStatus("Saving…");
+    try {
+      const hidden = new Set(periodCatalogRows().map((row) => row.id));
+      for (const slot of periodDraft.slots) {
+        if (!slot.free && slot.courseId) hidden.delete(slot.courseId);
+      }
+      const saved = await api("/v1/me/schedule/periods", {
+        method: "POST",
+        body: JSON.stringify({
+          slots: periodDraft.slots,
+          hiddenCourseIds: [...hidden],
+        }),
+      });
+      lastHome.classes = saved.classes || [];
+      lastHome.meetings = saved.meetings || [];
+      lastHome.schedule = scheduleMeta(saved);
+      periodDraft = null;
+      setPeriodStatus("Saved.");
+      paintNavSummaries();
+      if (currentRoute().page === "home") renderHome(lastHome);
+      paintPeriodBoard();
+    } catch (err) {
+      setPeriodStatus(err.message || "Could not save periods.");
+    }
+  }
+
   function setScheduleStatus(msg) {
     const status = document.getElementById("schedule-status");
     if (status) status.textContent = msg || "";
@@ -4028,6 +4295,52 @@
   });
   document.getElementById("schedulePdf")?.addEventListener("change", () => {
     if (document.getElementById("schedulePdf")?.files?.[0]) uploadSchedulePdf();
+  });
+
+  document.getElementById("period-add")?.addEventListener("click", () => {
+    periodDraft = readPeriodDraftFromDom() || freshPeriodDraft();
+    const used = new Set(periodDraft.slots.map((slot) => String(slot.period || "").toUpperCase()).filter(Boolean));
+    periodDraft.slots.push({ period: nextPeriodLetter(used), courseId: "", free: true });
+    paintPeriodBoard();
+  });
+
+  document.getElementById("period-save")?.addEventListener("click", () => {
+    savePeriodBoard();
+  });
+
+  document.getElementById("period-board")?.addEventListener("click", (ev) => {
+    const up = ev.target.closest?.("[data-period-up]");
+    const down = ev.target.closest?.("[data-period-down]");
+    if (!up && !down) return;
+    ev.preventDefault();
+    periodDraft = readPeriodDraftFromDom();
+    const index = Number((up || down).getAttribute(up ? "data-period-up" : "data-period-down"));
+    const next = up ? index - 1 : index + 1;
+    if (!periodDraft || next < 0 || next >= periodDraft.slots.length) return;
+    const slots = periodDraft.slots;
+    const [row] = slots.splice(index, 1);
+    slots.splice(next, 0, row);
+    paintPeriodBoard();
+  });
+
+  document.getElementById("period-board")?.addEventListener("change", (ev) => {
+    const box = ev.target.closest?.("[data-period-course]");
+    if (!box) return;
+    periodDraft = readPeriodDraftFromDom() || freshPeriodDraft();
+    const id = box.getAttribute("data-period-course") || "";
+    if (box.checked) {
+      if (!periodDraft.slots.some((slot) => !slot.free && slot.courseId === id)) {
+        const used = new Set(periodDraft.slots.map((slot) => String(slot.period || "").toUpperCase()).filter(Boolean));
+        periodDraft.slots.push({ period: nextPeriodLetter(used), courseId: id, free: false });
+      }
+    } else {
+      periodDraft.slots = periodDraft.slots.filter((slot) => slot.free || slot.courseId !== id);
+    }
+    paintPeriodBoard();
+  });
+
+  document.getElementById("period-board")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target.classList?.contains("period-letter")) ev.preventDefault();
   });
   document.getElementById("settings-open").addEventListener("click", () => {
     spinSettingsGear();
@@ -4111,6 +4424,10 @@
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (activePane() === "periods") {
+      await savePeriodBoard();
+      return;
+    }
     if (activePane() === "chat" || document.getElementById("modelKey")?.value.trim()) {
       await saveChatKey();
       return;

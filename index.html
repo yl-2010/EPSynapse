@@ -10,7 +10,7 @@
     <link rel="icon" href="/favicon.svg?v=logo5" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png?v=logo4" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=chat4" />
+    <link rel="stylesheet" href="/styles.css?v=chat5" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
@@ -369,6 +369,15 @@
               <path d="M9 6.2L15.2 12L9 17.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
+          <button type="button" class="set-nav" data-pane="periods">
+            <span class="set-nav-copy">
+              <span class="set-nav-title">Periods</span>
+              <span class="set-nav-meta" id="period-summary">Set letters</span>
+            </span>
+            <svg class="set-nav-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 6.2L15.2 12L9 17.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
           <button type="button" class="set-nav" data-pane="chat">
             <span class="set-nav-copy">
               <span class="set-nav-title">Chat key</span>
@@ -458,6 +467,33 @@
               </button>
             </div>
             <p class="set-hint" id="schedule-status" role="status"></p>
+          </div>
+        </div>
+
+        <div class="edu-sheet edu-sheet--set" data-pane="periods" hidden>
+          <div class="edu-sheet-head">
+            <h2 class="edu-sheet-title">Periods</h2>
+            <button type="button" class="edu-sheet-close set-pane-close" aria-label="Close periods">
+              <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
+                <path d="M5.448 7.252 16.748 18.552a1.275 1.275 0 0 0 1.804-1.804L7.252 5.448a1.275 1.275 0 0 0-1.804 1.804Zm11.3-1.804L5.448 16.748a1.275 1.275 0 0 0 1.804 1.804L18.552 7.252a1.275 1.275 0 0 0-1.804-1.804Z"/>
+              </svg>
+            </button>
+          </div>
+          <div class="edu-sheet-body">
+            <p class="set-hint" data-door="eps">
+              Eastside Prep periods come from the term card. This list is for a Canvas account with no model key.
+            </p>
+            <div data-door="other">
+              <p class="set-hint">
+                Put Canvas courses in period order when you do not have a model key. Hide a course to take it off the home screen. Each row gets its letter, including a free period where that slot is empty. Uploading a schedule PDF still replaces this.
+              </p>
+              <div id="period-board"></div>
+              <div class="edu-sheet-actions">
+                <button type="button" class="edu-sheet-btn" id="period-add">Add free period</button>
+                <button type="button" class="edu-sheet-btn edu-sheet-btn--gold" id="period-save">Save periods</button>
+              </div>
+              <p class="set-hint" id="period-status" role="status"></p>
+            </div>
           </div>
         </div>
 
@@ -788,7 +824,7 @@
       crossorigin="anonymous"
     ></script>
     <script src="/markdown.js?v=3"></script>
-    <script src="/app.js?v=chat4"></script>
+    <script src="/app.js?v=chat5"></script>
     <script type="module" src="/js/chat-orb.js?v=1"></script>
     <script src="/chatbot.js?v=chat3"></script>
   </body>

@@ -3924,8 +3924,53 @@ html:not([data-auth="paused"]) #stage-paused {
   line-height: 1.5;
 }
 
-.set-hint[hidden] {
-  display: none !important;
+.period-block {
+  margin: 0.9rem 0 0.35rem;
+  font-size: var(--text-footnote);
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.period-row,
+.period-course {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.4rem;
+}
+
+.period-letter {
+  width: 3.1rem;
+  margin: 0;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, #fff 70%, var(--bg-0));
+  color: var(--fg);
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.period-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-subhead);
+}
+
+.period-move {
+  margin: 0;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.period-course input {
+  margin: 0;
 }
 
 .set-ready {
