@@ -9,7 +9,6 @@
   --panel-brd: rgba(255, 255, 255, 0.6);
   --rim: rgba(255, 255, 255, 0.75);
   --accent-rgb: 235, 167, 0;
-  --glow: rgba(235, 167, 0, 0.28);
   --bloom-a: rgba(0, 70, 127, 0.16);
   --bloom-b: rgba(235, 167, 0, 0.32);
   --bloom-c: rgba(11, 31, 58, 0.1);
@@ -38,9 +37,6 @@
   --text-large-title: 34px;
   --lh-body: 1.294;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --pointer-x: 50%;
-  --pointer-y: 30%;
-  --pointer-glow-strength: 0.75;
   --corner-pad: clamp(1rem, 2.5vw, 1.6rem);
   --corner-orb: 108px;
   --corner-orb-gap: 0.75rem;
@@ -78,7 +74,6 @@
     --panel-brd: rgba(255, 255, 255, 0.1);
     --rim: rgba(255, 255, 255, 0.16);
     --accent-rgb: 235, 167, 0;
-    --glow: rgba(235, 167, 0, 0.22);
     --bloom-a: rgba(0, 70, 127, 0.32);
     --bloom-b: rgba(235, 167, 0, 0.28);
     --bloom-c: rgba(0, 50, 95, 0.22);
@@ -113,7 +108,6 @@ html[data-resolved-theme="dark"] {
   --panel-brd: rgba(255, 255, 255, 0.1);
   --rim: rgba(255, 255, 255, 0.16);
   --accent-rgb: 235, 167, 0;
-  --glow: rgba(235, 167, 0, 0.22);
   --bloom-a: rgba(0, 70, 127, 0.32);
   --bloom-b: rgba(235, 167, 0, 0.28);
   --bloom-c: rgba(0, 50, 95, 0.22);
@@ -181,42 +175,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   isolation: isolate;
-}
-
-/* Soft pointer glow that follows the cursor */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: var(--pointer-glow-strength);
-  background: radial-gradient(24rem 24rem at var(--pointer-x) var(--pointer-y), var(--glow), transparent 60%);
-  transition: opacity 0.4s var(--ease);
-}
-
-html.lg-chrome {
-  --pointer-x: 50vw;
-  --pointer-y: 30vh;
-}
-
-html.lg-chrome body::after {
-  inset: auto;
-  width: 48rem;
-  height: 48rem;
-  left: 0;
-  top: 0;
-  margin-left: -24rem;
-  margin-top: -24rem;
-  background: radial-gradient(24rem 24rem at 50% 50%, var(--glow), transparent 60%);
-  transform: translate3d(var(--pointer-x), var(--pointer-y), 0);
-  will-change: transform;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body::after {
-    display: none;
-  }
 }
 
 /* Chromium desktop only — Safari / mobile keep the original body paint path. */

@@ -339,8 +339,6 @@
   let chromeScrollIdle = 0;
   let chromeReinitLock = 0;
   const lastPtr = { x: 0, y: 0, has: false };
-  const reduceMotionGlow = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let glowRaf = 0;
 
   function isTextContentBox(el) {
     const list = el.classList;
@@ -1674,22 +1672,8 @@ void main() {
     lastPtr.x = e.clientX;
     lastPtr.y = e.clientY;
     lastPtr.has = true;
-    if (reduceMotionGlow) return;
-    if (document.documentElement.classList.contains("lg-scrolling")) return;
-    if (!glowRaf) {
-      glowRaf = requestAnimationFrame(() => {
-        glowRaf = 0;
-        const root = document.documentElement;
-        root.style.setProperty("--pointer-x", lastPtr.x + "px");
-        root.style.setProperty("--pointer-y", lastPtr.y + "px");
-      });
-    }
   }
   document.addEventListener("pointermove", trackPointer, {
-    passive: true,
-    capture: true,
-  });
-  document.addEventListener("pointerdown", trackPointer, {
     passive: true,
     capture: true,
   });
