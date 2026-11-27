@@ -2624,6 +2624,11 @@
 
   function isSchoolDay(day) {
     if (day.weekday === 0 || day.weekday === 6) return false;
+    if (PREVIEW) {
+      const key = dateKeyOf(day);
+      if (PREVIEW_NO_SCHOOL.has(key)) return false;
+      if (PREVIEW_DAY_LETTERS[key]) return true;
+    }
     if (isLlmSchedule()) {
       const name = weekdayShort(day.weekday);
       return (lastHome.classes || []).some((c) =>
@@ -2655,6 +2660,12 @@
   }
 
   function llmClassesOn(day) {
+    if (PREVIEW) {
+      const key = dateKeyOf(day);
+      if (PREVIEW_NO_SCHOOL.has(key)) return [];
+      const letters = PREVIEW_DAY_LETTERS[key];
+      if (letters) return previewRowsForLetters(letters);
+    }
     const name = weekdayShort(day.weekday);
     const rows = [];
     for (const klass of lastHome.classes || []) {
@@ -3633,18 +3644,54 @@
     document.documentElement.dataset.modelProvider = providerSel.value || chosen;
   }
 
-  // Eastside Prep 2026 bells. Four slots a day. Mon/Fri are A-D, Tue is E-H,
-  // Wed runs D-A, Thu runs H-E. The index is which bell that letter uses.
+  // Eastside Prep bell slots. The 2026-27 calendar does not lock a day type to a
+  // weekday: it rotates AD, EH, DA, HE and skips closed days. Thanksgiving week
+  // and the Nov 30 teacher day are off, so the next class days are Dec 1 and Dec 2.
+  const PREVIEW_BELL_SLOTS = [
+    ["08:30", "09:40"],
+    ["09:55", "11:05"],
+    ["12:25", "13:35"],
+    ["13:50", "15:00"],
+  ];
+  const PREVIEW_NO_SCHOOL = new Set([
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-30",
+  ]);
+  const PREVIEW_DAY_LETTERS = {
+    "2026-12-01": ["A", "B", "C", "D"],
+    "2026-12-02": ["E", "F", "G", "H"],
+    "2026-12-03": ["D", "C", "B", "A"],
+    "2026-12-04": ["H", "G", "F", "E"],
+  };
+
   function previewBellMeetings(byDay) {
-    const slots = [
-      ["08:30", "09:40"],
-      ["09:55", "11:05"],
-      ["12:25", "13:35"],
-      ["13:50", "15:00"],
-    ];
     return Object.entries(byDay).map(([day, index]) => {
-      const pair = slots[index] || slots[0];
+      const pair = PREVIEW_BELL_SLOTS[index] || PREVIEW_BELL_SLOTS[0];
       return { day, start: pair[0], end: pair[1] };
+    });
+  }
+
+  function previewRowsForLetters(letters) {
+    return letters.map((period, i) => {
+      const slot = PREVIEW_BELL_SLOTS[i] || PREVIEW_BELL_SLOTS[0];
+      const klass = classForPeriodLetter(period, lastHome.classes || []) || {
+        id: `free-${period}`,
+        name: "Free Period",
+        period,
+        freePeriod: true,
+      };
+      return {
+        class: klass,
+        period,
+        start: slot[0],
+        end: slot[1],
+        startMin: clockMinutes(slot[0]),
+        endMin: clockMinutes(slot[1]),
+      };
     });
   }
 
