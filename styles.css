@@ -247,30 +247,6 @@ html.lg-chrome .edu-file-tile {
   contain-intrinsic-size: auto 5.5rem;
 }
 
-html.lg-chrome .edu-panel.lg-static,
-html.lg-chrome .edu-file-tile.lg-static,
-html.lg-chrome .edu-sheet.lg-static,
-html.lg-chrome .edu-sheet-field.lg-static,
-html.lg-chrome .edu-sheet-btn.lg-static,
-html.lg-chrome .yan-chat-widget.lg-static,
-html.lg-chrome .yan-chat-map-ios.lg-static,
-html.lg-chrome .yan-chat-bubble.lg-static,
-html.lg-chrome .yan-chat-panel.lg-static {
-  transition: transform 0.3s var(--ease);
-}
-
-html.lg-chrome .edu-panel.lg-static:hover,
-html.lg-chrome .edu-file-tile.lg-static:hover,
-html.lg-chrome .edu-sheet.lg-static:hover,
-html.lg-chrome .edu-sheet-field.lg-static:hover,
-html.lg-chrome .edu-sheet-btn.lg-static:hover,
-html.lg-chrome .yan-chat-widget.lg-static:hover,
-html.lg-chrome .yan-chat-map-ios.lg-static:hover,
-html.lg-chrome .yan-chat-bubble.lg-static:hover,
-html.lg-chrome .yan-chat-panel.lg-static:hover {
-  will-change: transform;
-}
-
 html.lg-chrome .edu-panel.lg-static.lg-refraction::after,
 html.lg-chrome .edu-file-tile.lg-static.lg-refraction::after,
 html.lg-chrome .edu-sheet.lg-static.lg-refraction::after,
@@ -2095,6 +2071,7 @@ a.edu-score {
   --chat-orange-rgb: 235, 167, 0;
   --pill-w: var(--chat-circle);
   --pill-left: calc(100vw - var(--chat-pad) - var(--chat-circle));
+  --chat-gap: 12px;
   position: fixed; inset: 0; z-index: 90; pointer-events: none;
 }
 @media (prefers-color-scheme: dark) {
@@ -2112,6 +2089,21 @@ html[data-resolved-theme="light"] .yan-chat {
   --pill-w: min(calc(var(--chat-circle) * 6), calc(100vw - (var(--chat-pad) * 2)));
   --pill-left: calc(50vw - (var(--pill-w) / 2));
 }
+.yan-chat-column {
+  --col-left: var(--pill-left);
+  --col-w: var(--pill-w);
+  --pill-h: var(--chat-circle);
+  --chat-panel-bottom: calc(var(--pill-h) + var(--chat-pad) + 0.75rem + var(--chat-safe-bottom));
+}
+.yan-chat.is-dual .yan-chat-column--history {
+  --col-w: calc(var(--pill-w) / 2);
+  --col-left: calc(50vw - (var(--pill-w) * 0.75) - (var(--chat-gap) / 2));
+}
+.yan-chat.is-dual .yan-chat-column--thread {
+  --col-w: var(--pill-w);
+  --col-left: calc(50vw - (var(--pill-w) * 0.25) + (var(--chat-gap) / 2));
+}
+.yan-chat-column[hidden] { display: none !important; }
 .yan-chat.has-input-text {
   --lg-read-blur: 20px;
 }
@@ -2127,8 +2119,8 @@ html[data-resolved-theme="light"] .yan-chat {
 .yan-chat-pill.corner,
 .yan-chat-pill.corner.circle {
   top: auto; bottom: calc(var(--chat-pad) + var(--chat-safe-bottom));
-  left: var(--pill-left); right: auto;
-  width: var(--pill-w); height: var(--pill-h);
+  left: var(--col-left, var(--pill-left)); right: auto;
+  width: var(--col-w, var(--pill-w)); height: var(--pill-h);
   /* Beat .corner.circle { border-radius: 50% } so a tall composer stays a rounded rect. */
   border-radius: calc(var(--chat-circle) / 2);
   /* Above the transcript so attach chips are not covered in an open thread. */
@@ -2231,16 +2223,21 @@ html[data-resolved-theme="dark"] .yan-chat-pill.corner.lg-refraction::after {
 .yan-chat.has-panel .yan-chat-close--panel {
   opacity: 1; pointer-events: auto;
 }
+/* History stays open beside a chat, so that chat's control is a minus.
+   The markup rotates a plus into an X. */
+.yan-chat.is-dual [data-edu-chat-close-thread] svg {
+  transform: none !important;
+}
+.yan-chat.is-dual [data-edu-chat-close-thread] svg rect[height="15"] {
+  display: none;
+}
 .yan-chat.has-panel .yan-chat-close--pill {
   opacity: 0; pointer-events: none;
 }
 .yan-chat-form {
   position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; gap: 0.45rem;
-  padding: 0 0.7rem 0 2.45rem; opacity: 0; pointer-events: none;
+  padding: 0 0.7rem 0 1.15rem; opacity: 0; pointer-events: none;
   transition: opacity 0.28s var(--ease), padding 0.28s var(--ease);
-}
-.yan-chat.has-panel .yan-chat-form {
-  padding-left: 0.7rem;
 }
 .yan-chat-history-btn {
   --lg-filter: none;
@@ -2271,7 +2268,8 @@ html[data-resolved-theme="dark"] .yan-chat-pill.corner.lg-refraction::after {
 .yan-chat.is-composer-tall .yan-chat-history-btn { align-self: flex-end; }
 .yan-chat.is-history .yan-chat-history-btn { color: var(--accent); }
 .yan-chat.is-open .yan-chat-form { opacity: 1; pointer-events: auto; transition-delay: 0.2s; }
-.yan-chat.is-composer-tall .yan-chat-form {
+.yan-chat.is-composer-tall .yan-chat-form,
+.yan-chat-column.is-composer-tall .yan-chat-form {
   align-items: flex-end;
   padding-top: 0.55rem;
   padding-bottom: 0.55rem;
@@ -2285,7 +2283,8 @@ html[data-resolved-theme="dark"] .yan-chat-pill.corner.lg-refraction::after {
   appearance: none; -webkit-appearance: none; field-sizing: fixed; align-self: center;
   box-sizing: border-box;
 }
-.yan-chat.is-composer-tall .yan-chat-input { align-self: stretch; }
+.yan-chat.is-composer-tall .yan-chat-input,
+.yan-chat-column.is-composer-tall .yan-chat-input { align-self: stretch; }
 .yan-chat-input::placeholder { color: var(--muted); opacity: 0.8; }
 .yan-chat.is-dragover .yan-chat-pill.corner {
   box-shadow: 0 0 0 2px var(--chat-orange), 0 4px var(--lg-outer-shadow-blur) var(--lg-outer-shadow);
@@ -2415,11 +2414,11 @@ html[data-resolved-theme="dark"] .yan-chat-send {
   --chat-panel-radius: clamp(1.5rem, 4vw, 2.4rem);
   --chat-x-size: 1.7rem;
   position: fixed; z-index: 89;
-  left: var(--pill-left); right: auto;
+  left: var(--col-left, var(--pill-left)); right: auto;
   /* Always clear top-left / top-right glass with a visible gap */
   top: var(--chat-panel-top);
   bottom: var(--chat-panel-bottom);
-  width: var(--pill-w); height: auto;
+  width: var(--col-w, var(--pill-w)); height: auto;
   border-radius: var(--chat-panel-radius);
   --lg-filter: none; isolation: isolate;
   background-color: rgba(var(--lg-tint-rgb), var(--lg-fallback-tint));
@@ -2460,11 +2459,6 @@ html.lg-chrome .yan-chat.has-panel .yan-chat-panel {
     left 0.7s var(--chat-spring),
     width 0.7s var(--chat-spring);
 }
-html.lg-chrome .yan-chat.has-panel .yan-chat-panel:hover,
-html.lg-chrome .yan-chat.is-open .yan-chat-pill.corner:hover,
-html.lg-chrome .yan-chat-close:hover {
-  will-change: transform;
-}
 @media (min-width: 901px) {
   .yan-chat-panel {
     /* ~2/3 viewport, but never climb into the top orb band */
@@ -2489,79 +2483,22 @@ html.lg-chrome .yan-chat-close:hover {
   display: flex; flex-direction: column; gap: 0.55rem;
   -webkit-overflow-scrolling: touch;
 }
-.yan-chat-history-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
-}
-.yan-chat.is-history .yan-chat-history-layer {
-  pointer-events: auto;
-}
-.yan-chat-history-layer[hidden] {
-  display: none !important;
-}
-.yan-chat-history-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: rgba(11, 31, 58, 0.28);
-  opacity: 0;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: opacity 0.32s var(--ease);
-}
-.yan-chat.is-history .yan-chat-history-scrim {
-  opacity: 1;
-}
 .yan-chat-history {
   --chat-history-inset: 1.2rem;
-  --chat-history-radius: 22px;
-  --lg-filter: none;
-  position: absolute;
-  z-index: 1;
-  left: max(8px, env(safe-area-inset-left, 0px));
-  top: var(--chat-panel-top);
-  width: 69vw;
-  height: min(58dvh, calc(100dvh - var(--chat-panel-top) - var(--chat-panel-bottom)));
-  max-height: calc(100dvh - var(--chat-panel-top) - var(--chat-panel-bottom));
+  --chat-history-radius: var(--chat-panel-radius);
+  position: relative;
+  z-index: 3;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  padding: 1.05rem 0 0;
+  padding: calc(var(--chat-panel-radius) + var(--chat-x-size) / 2 + 0.55rem) 0 0;
   display: flex;
   flex-direction: column;
   gap: 1.05rem;
-  border-radius: var(--chat-history-radius);
-  isolation: isolate;
-  pointer-events: auto;
-  background-color: rgba(var(--lg-tint-rgb), var(--lg-fallback-tint));
-  backdrop-filter: blur(var(--lg-panel-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--lg-panel-blur)) saturate(1.6);
-  box-shadow: 0 10px var(--lg-outer-shadow-blur) var(--lg-outer-shadow);
-  transform: translateX(calc(-100% - 64px));
-  transition: transform 0.42s var(--chat-spring, var(--ease));
+  background: none;
+  box-shadow: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-}
-.yan-chat.is-history .yan-chat-history {
-  transform: none;
-}
-@media (min-width: 901px) {
-  .yan-chat-history {
-    width: min(34vw, 360px);
-    height: min(55dvh, calc(100dvh - var(--chat-panel-top) - var(--chat-panel-bottom)));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .yan-chat-history,
-  .yan-chat-history-scrim { transition-duration: 0.01ms; }
-}
-.yan-chat-history.lg-refraction::after {
-  display: none !important;
-  background: none;
-  mix-blend-mode: normal;
 }
 /* Flex + overflow:auto drops padding-bottom from the scroll range. A real
    flex item stays reachable, and the height clears the panel's corner clip. */
@@ -2636,7 +2573,8 @@ html[data-resolved-theme="light"] .yan-chat-history-row::before {
   background-color: rgba(var(--lg-tint-rgb), 0.12);
 }
 .yan-chat-history-row:hover::before,
-.yan-chat-history-row:focus-visible::before {
+.yan-chat-history-row:focus-visible::before,
+.yan-chat-history-row.is-current::before {
   opacity: 0.72;
   transition: opacity 0s;
 }

@@ -1285,28 +1285,28 @@
   }
 
   function closeChatOverlay() {
-    const minimize = document.querySelector("[data-edu-chat-minimize]");
-    if (minimize) {
-      minimize.click();
+    const closeAll = document.querySelector("[data-edu-chat-close-all]");
+    if (closeAll) {
+      closeAll.click();
       return;
     }
     const chat = document.getElementById("edu-chat");
     if (!chat) return;
     chat.dataset.state = "closed";
-    chat.classList.remove("is-open", "has-panel", "is-composer-tall", "has-input-text");
+    chat.classList.remove("is-open", "has-panel", "is-dual", "is-composer-tall", "has-input-text");
     chat.style.removeProperty("--pill-h");
-    const panel = chat.querySelector(".yan-chat-panel");
-    if (panel) {
+    chat.querySelectorAll(".yan-chat-panel").forEach((panel) => {
       panel.hidden = true;
       panel.setAttribute("aria-hidden", "true");
-    }
+    });
     const launcher = chat.querySelector(".yan-chat-launcher");
     if (launcher) {
       launcher.setAttribute("aria-expanded", "false");
       launcher.tabIndex = 0;
     }
-    const input = chat.querySelector(".yan-chat-input");
-    if (input) input.tabIndex = -1;
+    chat.querySelectorAll(".yan-chat-input").forEach((field) => {
+      field.tabIndex = -1;
+    });
   }
 
   function dropStaleHomePath() {

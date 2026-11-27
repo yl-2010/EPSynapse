@@ -10,7 +10,7 @@
     <link rel="icon" href="/favicon.svg?v=logo5" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png?v=logo4" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=ui1" />
+    <link rel="stylesheet" href="/styles.css?v=chat1" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
@@ -157,147 +157,145 @@
       <main id="edu-app" class="edu-app" aria-live="polite"></main>
 
       <div id="edu-chat" class="yan-chat" data-state="closed">
-        <div
-          class="yan-chat-panel"
-          data-liquid-glass="rounded"
-          data-filter-id="lg-edu-chat-panel"
-          hidden
-          aria-hidden="true"
-          role="region"
-          aria-label="Personal assistant"
-        >
-          <button
-            type="button"
-            class="yan-chat-close yan-chat-close--panel circle"
-            data-liquid-glass="circle"
-            data-filter-id="lg-edu-chat-x-panel"
-            data-edu-chat-minimize
-            aria-label="Hide chat"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
-              <path
-                d="M5.448 7.252 16.748 18.552a1.275 1.275 0 0 0 1.804-1.804L7.252 5.448a1.275 1.275 0 0 0-1.804 1.804Zm11.3-1.804L5.448 16.748a1.275 1.275 0 0 0 1.804 1.804L18.552 7.252a1.275 1.275 0 0 0-1.804-1.804Z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="yan-chat-close yan-chat-close--panel yan-chat-close--new circle"
-            data-liquid-glass="circle"
-            data-filter-id="lg-edu-chat-new-panel"
-            data-edu-chat-clear
-            aria-label="New chat"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
-              <path
-                d="M10.725 5.55v12.9a1.275 1.275 0 0 0 2.55 0V5.55a1.275 1.275 0 0 0-2.55 0Zm-5.175 7.725h12.9a1.275 1.275 0 0 0 0-2.55H5.55a1.275 1.275 0 0 0 0 2.55Z"
-              />
-            </svg>
-          </button>
-          <div class="yan-chat-messages" aria-live="polite"></div>
-        </div>
-
-        <div class="yan-chat-history-layer" hidden aria-hidden="true">
-          <button
-            type="button"
-            class="yan-chat-history-scrim"
-            tabindex="-1"
-            aria-label="Dismiss past chats"
-          ></button>
+        <div class="yan-chat-column yan-chat-column--history">
           <div
-            class="yan-chat-history"
+            class="yan-chat-panel"
             data-liquid-glass="rounded"
-            data-filter-id="lg-edu-chat-history-panel"
-            role="dialog"
-            aria-label="Past chats"
-          ></div>
-        </div>
-
-        <div
-          class="yan-chat-pill corner circle c-br"
-          data-liquid-glass="circle"
-          data-filter-id="lg-edu-chat-pill"
-        >
-          <button
-            type="button"
-            class="yan-chat-minimize yan-chat-close yan-chat-close--pill circle"
-            data-liquid-glass="circle"
-            data-filter-id="lg-edu-chat-minimize"
-            data-edu-chat-minimize
-            aria-label="Hide chat"
-            tabindex="-1"
+            data-filter-id="lg-edu-chat-panel"
+            hidden
+            aria-hidden="true"
+            role="region"
+            aria-label="Chat history"
           >
-            <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
-              <path
-                d="M5.448 7.252 16.748 18.552a1.275 1.275 0 0 0 1.804-1.804L7.252 5.448a1.275 1.275 0 0 0-1.804 1.804Zm11.3-1.804L5.448 16.748a1.275 1.275 0 0 0 1.804 1.804L18.552 7.252a1.275 1.275 0 0 0-1.804-1.804Z"
-              />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            class="yan-chat-launcher"
-            aria-label="Personal assistant"
-            aria-expanded="false"
-            aria-controls="edu-chat-input"
-          >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M6.2 5.2h11.6A2.8 2.8 0 0 1 20.6 8v6.1a2.8 2.8 0 0 1-2.8 2.8h-4.55l-4.35 3.15V16.9H6.2A2.8 2.8 0 0 1 3.4 14.1V8A2.8 2.8 0 0 1 6.2 5.2Z"
-                stroke="currentColor"
-                stroke-width="1.85"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-
-          <form class="yan-chat-form" action="#" autocomplete="off">
             <button
               type="button"
-              class="yan-chat-history-btn circle"
+              class="yan-chat-close yan-chat-close--panel circle"
               data-liquid-glass="circle"
-              data-filter-id="lg-edu-chat-history"
-              data-edu-chat-history
-              aria-label="Past chats"
-              aria-pressed="false"
-              tabindex="-1"
+              data-filter-id="lg-edu-chat-x-panel"
+              data-edu-chat-close-all
+              aria-label="Close chat"
             >
-              <svg viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate(45deg)"><g fill="currentColor"><rect x="10.35" y="4.5" width="3.3" height="15" rx="1.65"/><rect x="4.5" y="10.35" width="15" height="3.3" rx="1.65"/></g></svg>
+            </button>
+            <div class="yan-chat-history" aria-label="Past chats"></div>
+          </div>
+
+          <div
+            class="yan-chat-pill corner circle c-br"
+            data-liquid-glass="circle"
+            data-filter-id="lg-edu-chat-pill"
+          >
+            <button
+              type="button"
+              class="yan-chat-launcher"
+              aria-label="Personal assistant"
+              aria-expanded="false"
+              aria-controls="edu-chat-input"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
-                  d="M12 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8ZM12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm.75 5.2a.75.75 0 0 0-1.5 0v5.05c0 .24.12.47.32.61l3.4 2.2a.75.75 0 1 0 .82-1.26L12.75 11.9V7.2Z"
+                  d="M6.2 5.2h11.6A2.8 2.8 0 0 1 20.6 8v6.1a2.8 2.8 0 0 1-2.8 2.8h-4.55l-4.35 3.15V16.9H6.2A2.8 2.8 0 0 1 3.4 14.1V8A2.8 2.8 0 0 1 6.2 5.2Z"
+                  stroke="currentColor"
+                  stroke-width="1.85"
+                  stroke-linejoin="round"
                 />
               </svg>
             </button>
-            <label class="visually-hidden" for="edu-chat-input">Ask your personal agent</label>
-            <textarea
-              id="edu-chat-input"
-              class="yan-chat-input"
-              name="q"
-              rows="1"
-              inputmode="text"
-              enterkeyhint="enter"
-              placeholder="Ask your personal agent…"
-              maxlength="4000"
-              tabindex="-1"
-              autocomplete="off"
-              wrap="soft"
-              aria-multiline="true"
-            ></textarea>
+
+            <form class="yan-chat-form" action="#" autocomplete="off">
+              <label class="visually-hidden" for="edu-chat-input">Ask new agent</label>
+              <textarea
+                id="edu-chat-input"
+                class="yan-chat-input"
+                name="q"
+                rows="1"
+                inputmode="text"
+                enterkeyhint="enter"
+                placeholder="Ask new agent..."
+                maxlength="4000"
+                tabindex="-1"
+                autocomplete="off"
+                wrap="soft"
+                aria-multiline="true"
+              ></textarea>
+              <button
+                type="submit"
+                class="yan-chat-send circle"
+                data-liquid-glass="circle"
+                data-filter-id="lg-edu-chat-send"
+                aria-label="Send"
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <g stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 18.2V6.4" />
+                    <path d="M6.9 11.3L12 6.2L17.1 11.3" />
+                  </g>
+                </svg>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="yan-chat-column yan-chat-column--thread" hidden>
+          <div
+            class="yan-chat-panel"
+            data-liquid-glass="rounded"
+            data-filter-id="lg-edu-chat-panel-thread"
+            hidden
+            aria-hidden="true"
+            role="region"
+            aria-label="Personal assistant"
+          >
             <button
-              type="submit"
-              class="yan-chat-send circle"
+              type="button"
+              class="yan-chat-close yan-chat-close--panel circle"
               data-liquid-glass="circle"
-              data-filter-id="lg-edu-chat-send"
-              aria-label="Send"
+              data-filter-id="lg-edu-chat-x-panel-thread"
+              data-edu-chat-close-thread
+              aria-label="Close this chat"
             >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <g stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 18.2V6.4" />
-                  <path d="M6.9 11.3L12 6.2L17.1 11.3" />
-                </g>
-              </svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate(45deg)"><g fill="currentColor"><rect x="10.35" y="4.5" width="3.3" height="15" rx="1.65"/><rect x="4.5" y="10.35" width="15" height="3.3" rx="1.65"/></g></svg>
             </button>
-          </form>
+            <div class="yan-chat-messages" aria-live="polite"></div>
+          </div>
+
+          <div
+            class="yan-chat-pill corner circle c-br"
+            data-liquid-glass="circle"
+            data-filter-id="lg-edu-chat-pill-thread"
+          >
+            <form class="yan-chat-form" action="#" autocomplete="off">
+              <label class="visually-hidden" for="edu-chat-thread-input">Continue current thread</label>
+              <textarea
+                id="edu-chat-thread-input"
+                class="yan-chat-input"
+                name="q"
+                rows="1"
+                inputmode="text"
+                enterkeyhint="enter"
+                placeholder="Continue current thread..."
+                maxlength="4000"
+                tabindex="-1"
+                autocomplete="off"
+                wrap="soft"
+                aria-multiline="true"
+              ></textarea>
+              <button
+                type="submit"
+                class="yan-chat-send circle"
+                data-liquid-glass="circle"
+                data-filter-id="lg-edu-chat-send-thread"
+                aria-label="Send"
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <g stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 18.2V6.4" />
+                    <path d="M6.9 11.3L12 6.2L17.1 11.3" />
+                  </g>
+                </svg>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </div>
@@ -778,15 +776,15 @@
       <defs id="liquid-glass-defs"></defs>
     </svg>
 
-    <script src="/liquid-glass.js?v=glass15"></script>
+    <script src="/liquid-glass.js?v=glass16"></script>
     <script src="/theme-orb.js?v=moon6"></script>
-    <script src="/app.js?v=ui1"></script>
+    <script src="/app.js?v=chat1"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"
       integrity="sha384-cMkvdD8LoxVzGF/RPUKAcvmm49FQ0oxwDF3BGKtDXcEc+T1b2N+teh/OJfpU0jr6"
       crossorigin="anonymous"
     ></script>
     <script src="/markdown.js?v=2"></script>
-    <script src="/chatbot.js?v=ui1"></script>
+    <script src="/chatbot.js?v=chat1"></script>
   </body>
 </html>

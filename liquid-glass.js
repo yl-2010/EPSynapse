@@ -433,18 +433,6 @@
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
-      html.lg-chrome .edu-panel,
-      html.lg-chrome .edu-file-tile,
-      html.lg-chrome .edu-sheet:not(.edu-sheet--set),
-      html.lg-chrome .edu-confirm {
-        transition: transform 0.3s var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
-      }
-      html.lg-chrome .edu-panel:hover,
-      html.lg-chrome .edu-file-tile:hover,
-      html.lg-chrome .edu-sheet:not(.edu-sheet--set):hover,
-      html.lg-chrome .edu-confirm:hover {
-        will-change: transform;
-      }
     `;
     document.head.appendChild(style);
   }
@@ -1621,31 +1609,15 @@ void main() {
     schemeQuery.addListener(onSchemeChange);
   }
 
-  // Magnetic hover — logo / social / Google orbs follow the pointer slightly.
-  // Shares _mx/_my/_bx/_by with page drag code (index.html applyT).
+  // Drag offset only. Hover used to squash and rotate glass under the pointer.
   function applyMagneticT(el) {
     const bx = el._bx || 0;
     const by = el._by || 0;
-    const mx = el._mx || 0;
-    const my = el._my || 0;
-    const chrome = document.documentElement.classList.contains("lg-chrome");
-    if (!chrome || el._drag) {
-      el.style.transform = `translate(${bx + mx}px, ${by + my}px)`;
+    if (!bx && !by) {
+      el.style.removeProperty("transform");
       return;
     }
-    const along = el._lgAlong || 1;
-    const perp = el._lgPerp || 1;
-    const rot = el._lgRot || 0;
-    const press = el._lgPress || 1;
-    // Rectangles: axis-aligned scaleX/Y (90° corners). Orbs: rotate-squash.
-    if (el._lgMagClamp || rot === 0) {
-      el.style.transform =
-        `translate(${bx + mx}px, ${by + my}px) scale(${along * press}, ${perp * press})`;
-      return;
-    }
-    el.style.transform =
-      `translate(${bx + mx}px, ${by + my}px) ` +
-      `rotate(${rot}deg) scale(${along * press}, ${perp * press}) rotate(${-rot}deg)`;
+    el.style.transform = `translate(${bx}px, ${by}px)`;
   }
   window.__lgApplyTransform = applyMagneticT;
 
@@ -1818,59 +1790,8 @@ void main() {
     return limits;
   }
 
-  function bindMagnetic(el, strength, opts) {
-    if (!el || el._lgMagneticBound) return;
-    el._lgMagneticBound = true;
-    const clamp = !!(opts && opts.clamp);
-    el._lgMagStrength = strength;
-    el._lgMagClamp = clamp;
-    el.addEventListener("pointerenter", () => {
-      if (!el._lgMagClamp) return;
-      el._lgMagLim = computeMagneticLimits(el);
-    });
-    el.addEventListener("pointermove", (e) => {
-      el._lgPtrX = e.clientX;
-      el._lgPtrY = e.clientY;
-      const chrome = document.documentElement.classList.contains("lg-chrome");
-      if (chrome) {
-        if (el._lgMagRaf) return;
-        el._lgMagRaf = requestAnimationFrame(() => {
-          el._lgMagRaf = 0;
-          updateMagnetic(el, el._lgPtrX, el._lgPtrY);
-        });
-        return;
-      }
-      updateMagnetic(el, e.clientX, e.clientY);
-    });
-    el.addEventListener("pointerdown", () => {
-      if (!document.documentElement.classList.contains("lg-chrome")) return;
-      if (el._drag) return;
-      // Rectangles keep concentric bounds — no press squash. Orbs still flex.
-      if (el._lgMagClamp) return;
-      el._lgPress = 1 - 0.015 * HOVER_ANIM;
-      applyMagneticT(el);
-    });
-    el.addEventListener("pointerup", () => {
-      if (!document.documentElement.classList.contains("lg-chrome")) return;
-      if (el._lgMagClamp) return;
-      el._lgPress = 1;
-      applyMagneticT(el);
-    });
-    el.addEventListener("pointercancel", () => {
-      if (!document.documentElement.classList.contains("lg-chrome")) return;
-      if (el._lgMagClamp) return;
-      el._lgPress = 1;
-      applyMagneticT(el);
-    });
-    el.addEventListener("pointerleave", (e) => {
-      if (el._drag) return;
-      if (e.relatedTarget && el.contains(e.relatedTarget)) return;
-      el._mx = 0;
-      el._my = 0;
-      el._lgMagLim = null;
-      clearLiquidSquish(el);
-      applyMagneticT(el);
-    });
+  function bindMagnetic() {
+    // Pointer-follow, squash, and rotation are off. Cards and rows stay still.
   }
 
   function initMagneticCorners() {

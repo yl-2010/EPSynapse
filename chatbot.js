@@ -33,17 +33,27 @@
     return `${base}.${accountKey()}`;
   }
 
-  const panel = root.querySelector(".yan-chat-panel");
+  const historyCol = root.querySelector(".yan-chat-column--history");
+  const threadCol = root.querySelector(".yan-chat-column--thread");
   const messagesEl = root.querySelector(".yan-chat-messages");
-  const historyLayer = root.querySelector(".yan-chat-history-layer");
-  const historyScrim = root.querySelector(".yan-chat-history-scrim");
   const historyEl = root.querySelector(".yan-chat-history");
-  const form = root.querySelector(".yan-chat-form");
-  const input = root.querySelector(".yan-chat-input");
   const launcher = root.querySelector(".yan-chat-launcher");
-  const clearBtns = root.querySelectorAll("[data-edu-chat-clear]");
-  const minimizeBtns = root.querySelectorAll("[data-edu-chat-minimize]");
-  const historyBtns = root.querySelectorAll("[data-edu-chat-history]");
+  const closeAllBtns = root.querySelectorAll("[data-edu-chat-close-all]");
+  const closeThreadBtns = root.querySelectorAll("[data-edu-chat-close-thread]");
+
+  function bindComposer(column, role) {
+    return {
+      role,
+      column,
+      panel: column?.querySelector(".yan-chat-panel") || null,
+      form: column?.querySelector(".yan-chat-form") || null,
+      input: column?.querySelector(".yan-chat-input") || null,
+    };
+  }
+
+  const historyComposer = bindComposer(historyCol, "history");
+  const threadComposer = bindComposer(threadCol, "thread");
+  const composers = [historyComposer, threadComposer];
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const LIMIT_GUIDE = [
     "Chat stopped because Groq refused the saved key. That is Groq, not this page.",
@@ -66,10 +76,12 @@
   let busy = false;
   let preferPanel = false;
   let showingHistory = false;
+  /** Thread column shows only after a history row or a send. */
+  let showThread = false;
+  let layoutDual = false;
   let bubbleSeq = 0;
   let historyPointerSid = null;
   let historyFetchGen = 0;
-  let historyHideTimer = 0;
   let accountGen = 0;
 
   function apiBase() {
@@ -126,89 +138,136 @@
     window.reinitLiquidGlass?.();
   }
 
+  function lengthPx(value) {
+    const raw = String(value || "").trim();
+    const n = parseFloat(raw);
+    if (raw.endsWith("px") && Number.isFinite(n)) return n;
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:" + (raw || "0px");
+    root.appendChild(probe);
+    const w = probe.getBoundingClientRect().width;
+    probe.remove();
+    return w;
+  }
+
+  function wideEnough() {
+    const styles = getComputedStyle(root);
+    const circle = parseFloat(styles.getPropertyValue("--chat-circle")) || 80;
+    const gap = parseFloat(styles.getPropertyValue("--chat-gap")) || 12;
+    const pad = lengthPx(styles.getPropertyValue("--chat-pad"));
+    return window.innerWidth >= circle * 6 * 1.5 + gap + pad * 2 - 1;
+  }
+
+  function syncLayout() {
+    const open = state() !== "closed";
+    const panelOn = state() === "panel";
+    const dual = open && panelOn && showThread && wideEnough();
+    const wasDual = layoutDual;
+    if (dual) showingHistory = true;
+    else if (wasDual && showThread && open) showingHistory = false;
+    layoutDual = dual;
+    root.classList.toggle("is-dual", dual);
+    closeThreadBtns.forEach((btn) => {
+      btn.setAttribute("aria-label", dual ? "Hide this chat" : "Close this chat");
+    });
+    const showThreadCol = open && panelOn && showThread;
+    const showHistoryCol = !showThreadCol || dual;
+    if (historyCol) historyCol.hidden = !showHistoryCol;
+    if (threadCol) threadCol.hidden = !showThreadCol;
+    for (const composer of composers) {
+      const showCol = composer.role === "history" ? showHistoryCol : showThreadCol;
+      const showPanel = panelOn && showCol;
+      if (composer.panel) {
+        composer.panel.hidden = !showPanel;
+        composer.panel.setAttribute("aria-hidden", showPanel ? "false" : "true");
+      }
+      if (composer.input) composer.input.tabIndex = open && showCol ? 0 : -1;
+    }
+    if (historyEl) {
+      historyEl.querySelectorAll(".yan-chat-history-row").forEach((row) => {
+        const on = showThread && row.dataset.sessionId === sessionId;
+        row.classList.toggle("is-current", on);
+        if (on) row.setAttribute("aria-current", "true");
+        else row.removeAttribute("aria-current");
+      });
+    }
+  }
+
   function setState(next, opts = {}) {
-    if (next === "closed" && showingHistory) hideHistory();
+    if (next === "open") next = "panel";
     root.dataset.state = next;
     const open = next !== "closed";
     root.classList.toggle("is-open", open);
     root.classList.toggle("has-panel", next === "panel");
     if (next === "panel") preferPanel = true;
-    if (panel) {
-      panel.hidden = next !== "panel";
-      panel.setAttribute("aria-hidden", next === "panel" ? "false" : "true");
-    }
+    syncLayout();
     if (launcher) {
       launcher.setAttribute("aria-expanded", open ? "true" : "false");
       launcher.tabIndex = open ? -1 : 0;
     }
-    if (input) {
-      input.tabIndex = open ? 0 : -1;
-      if (open && !opts.skipFocus) {
-        window.setTimeout(() => input.focus({ preventScroll: true }), reduceMotion ? 0 : 420);
-      }
-    }
-    historyBtns.forEach((btn) => {
-      btn.tabIndex = open ? 0 : -1;
-    });
-    minimizeBtns.forEach((btn) => {
-      const onPill = btn.classList.contains("yan-chat-close--pill");
-      btn.tabIndex = open && (!onPill || next !== "panel") ? 0 : -1;
-    });
-    clearBtns.forEach((btn) => {
+    closeAllBtns.forEach((btn) => {
       btn.tabIndex = next === "panel" ? 0 : -1;
     });
+    closeThreadBtns.forEach((btn) => {
+      btn.tabIndex = next === "panel" && showThread ? 0 : -1;
+    });
     syncComposerSize();
+    const focusEl = opts.focusComposer?.input;
+    if (open && !opts.skipFocus && focusEl) {
+      window.setTimeout(() => focusEl.focus({ preventScroll: true }), reduceMotion ? 0 : 420);
+    }
     window.setTimeout(() => {
       syncComposerSize();
       refreshGlass();
     }, reduceMotion ? 0 : 420);
   }
 
-  function composerLineHeight() {
-    const cs = getComputedStyle(input);
+  function syncOneComposer(composer) {
+    const field = composer.input;
+    const column = composer.column;
+    if (!field || !column) return;
+    const open = state() !== "closed" && !column.hidden;
+    if (!open) {
+      field.style.height = "";
+      field.style.overflowY = "hidden";
+      column.classList.remove("is-composer-tall", "has-input-text");
+      column.style.removeProperty("--pill-h");
+      return;
+    }
+    column.classList.toggle("has-input-text", Boolean(field.value.trim()));
+    const hasBreak = /[\n\r]/.test(field.value);
+    field.style.height = "0px";
+    const scroll = field.scrollHeight;
+    const cs = getComputedStyle(field);
     let lineH = parseFloat(cs.lineHeight);
     if (!Number.isFinite(lineH) || lineH < 8) {
       lineH = (parseFloat(cs.fontSize) || 16) * 1.294;
     }
-    return lineH;
-  }
-
-  function syncComposerSize() {
-    if (!input) return;
-    if (state() === "closed" || !root.classList.contains("is-open")) {
-      input.style.height = "";
-      input.style.overflowY = "hidden";
-      root.classList.remove("is-composer-tall", "has-input-text");
-      if (root.style.getPropertyValue("--pill-h")) {
-        root.style.removeProperty("--pill-h");
-        refreshGlassSoon();
-      }
-      return;
-    }
-    root.classList.toggle("has-input-text", Boolean(input.value.trim()));
-    const hasBreak = /[\n\r]/.test(input.value);
-    input.style.height = "0px";
-    const scroll = input.scrollHeight;
-    const lineH = composerLineHeight();
     const oneLine = Math.ceil(lineH + 2);
     const tall = hasBreak || scroll > oneLine;
     if (!tall) {
-      input.style.height = "";
-      input.style.overflowY = "hidden";
-      if (root.classList.contains("is-composer-tall")) {
-        root.classList.remove("is-composer-tall");
-        root.style.removeProperty("--pill-h");
-        refreshGlassSoon();
-      }
+      field.style.height = "";
+      field.style.overflowY = "hidden";
+      column.classList.remove("is-composer-tall");
+      column.style.removeProperty("--pill-h");
       return;
     }
     const next = Math.min(Math.max(scroll, oneLine), 120);
-    input.style.height = `${next}px`;
-    input.style.overflowY = scroll > 120 ? "auto" : "hidden";
-    root.classList.add("is-composer-tall");
+    field.style.height = `${next}px`;
+    field.style.overflowY = scroll > 120 ? "auto" : "hidden";
+    column.classList.add("is-composer-tall");
     const orb = parseFloat(getComputedStyle(root).getPropertyValue("--chat-circle")) || 80;
-    root.style.setProperty("--pill-h", `${Math.max(orb, next + 40)}px`);
-    refreshGlassSoon();
+    column.style.setProperty("--pill-h", `${Math.max(orb, next + 40)}px`);
+  }
+
+  function syncComposerSize() {
+    composers.forEach(syncOneComposer);
+    const typing = composers.some(
+      (composer) => composer.input && !composer.column?.hidden && composer.input.value.trim()
+    );
+    const was = root.classList.contains("has-input-text");
+    root.classList.toggle("has-input-text", typing);
+    if (was !== typing) refreshGlassSoon();
   }
 
   function textFromModelField(value) {
@@ -408,10 +467,8 @@
   }
 
   function syncPlaceholder() {
-    if (!input) return;
-    input.placeholder = hasChatKey()
-      ? "Ask your personal agent…"
-      : "Save a Groq key in Settings first…";
+    if (historyComposer.input) historyComposer.input.placeholder = "Ask new agent...";
+    if (threadComposer.input) threadComposer.input.placeholder = "Continue current thread...";
   }
 
   function clearGuide() {
@@ -609,13 +666,6 @@
     return String(chat?.title || "").trim() || String(chat?.preview || "").trim() || "Chat";
   }
 
-  function syncHistoryChrome() {
-    root.classList.toggle("is-history", showingHistory);
-    historyBtns.forEach((btn) => {
-      btn.setAttribute("aria-pressed", showingHistory ? "true" : "false");
-    });
-  }
-
   function chatHistoryIsUnread(updated, lastRead) {
     const u = Date.parse(String(updated || ""));
     const r = Date.parse(String(lastRead || ""));
@@ -642,24 +692,10 @@
     });
   }
 
-  function hideHistory(opts = {}) {
-    const wasShowing = showingHistory;
+  function hideHistory() {
     showingHistory = false;
-    syncHistoryChrome();
     historyPointerSid = null;
-    window.clearTimeout(historyHideTimer);
-    const finish = () => {
-      if (showingHistory) return;
-      if (historyLayer) {
-        historyLayer.hidden = true;
-        historyLayer.setAttribute("aria-hidden", "true");
-      }
-      if (historyEl) historyEl.innerHTML = "";
-    };
-    historyHideTimer = window.setTimeout(finish, reduceMotion ? 0 : 420);
-    if (opts.markVisibleRead && wasShowing && sessionId && !busy) {
-      markChatRead(sessionId);
-    }
+    syncLayout();
   }
 
   async function listThreads() {
@@ -771,6 +807,10 @@
         btn.type = "button";
         btn.className = "yan-chat-history-row";
         btn.dataset.sessionId = String(chat.sessionId || "");
+        if (showThread && btn.dataset.sessionId === sessionId) {
+          btn.classList.add("is-current");
+          btn.setAttribute("aria-current", "true");
+        }
         const title = document.createElement("span");
         title.className = "yan-chat-history-title";
         title.textContent = chatDisplayTitle(chat);
@@ -788,41 +828,34 @@
     }
   }
 
-  async function showHistory() {
+  async function showHistory(opts = {}) {
     if (!signedIn()) return;
-    window.clearTimeout(historyHideTimer);
+    showThread = false;
     showingHistory = true;
-    if (historyLayer) {
-      historyLayer.hidden = false;
-      historyLayer.setAttribute("aria-hidden", "false");
-      historyLayer.getBoundingClientRect();
-    }
-    syncHistoryChrome();
-    setState("panel", { skipFocus: true });
-    if (historyEl) {
+    if (historyEl && !historyEl.childElementCount) {
       historyEl.innerHTML = "";
       const loading = document.createElement("p");
       loading.className = "yan-chat-history-empty";
       loading.textContent = "Loading…";
       historyEl.appendChild(loading);
     }
+    setState("panel", {
+      skipFocus: !opts.focus,
+      focusComposer: opts.focus ? historyComposer : null,
+    });
     await renderHistory();
     refreshGlass();
-  }
-
-  function toggleHistory() {
-    if (showingHistory) hideHistory({ markVisibleRead: true });
-    else showHistory();
   }
 
   async function openHistoryChat(sid) {
     const id = String(sid || "").trim();
     if (!id) return;
-    hideHistory();
+    showThread = true;
     markChatRead(id);
     if (id === sessionId && messages.length) {
       paintMessages(messages);
-      setState("panel");
+      setState("panel", { focusComposer: threadComposer });
+      if (showingHistory) renderHistory();
       return;
     }
     if (messages.length) await persistThread();
@@ -847,41 +880,39 @@
     const bag = readLocalBag();
     bag.currentId = id;
     writeLocalBag(bag);
-    setState("panel");
+    setState("panel", { focusComposer: threadComposer });
+    if (showingHistory) renderHistory();
   }
 
   function openChat() {
     if (!signedIn() || state() !== "closed") return;
-    if (!messages.length) {
-      setState("panel");
-      return;
-    }
-    setState(messages.length || preferPanel ? "panel" : "open");
+    showHistory({ focus: true });
   }
 
-  function minimizeChat() {
-    hideHistory();
-    if (input) input.value = "";
+  function closeAllChats() {
+    showThread = false;
+    showingHistory = false;
+    composers.forEach((composer) => {
+      if (composer.input) composer.input.value = "";
+    });
     syncComposerSize();
     preferPanel = messages.length > 0 || preferPanel;
-    setState("closed");
+    setState("closed", { skipFocus: true });
   }
 
-  async function clearChat() {
-    if (!signedIn()) {
-      minimizeChat();
-      return;
-    }
-    hideHistory();
-    const oldId = sessionId;
+  function closeThreadPanel() {
+    showHistory({ focus: true });
+  }
+
+  async function beginNewThread() {
     if (messages.length) await persistThread();
-    if (oldId) await markChatRead(oldId);
+    if (sessionId) await markChatRead(sessionId);
     messages = [];
     sessionId = "";
     preferPanel = false;
     busy = false;
     root.classList.remove("is-busy");
-    messagesEl.innerHTML = "";
+    if (messagesEl) messagesEl.innerHTML = "";
     try {
       localStorage.removeItem(chatKeyFor(LS_CHAT_BASE));
     } catch {
@@ -890,9 +921,6 @@
     const bag = readLocalBag();
     bag.currentId = "";
     writeLocalBag(bag);
-    if (input) input.value = "";
-    syncComposerSize();
-    setState("panel");
   }
 
   // Sign-out, delete-account, or a different sign-in. Wipe the panel and load
@@ -901,12 +929,15 @@
   // to their key.
   function resetForAccount() {
     accountGen += 1;
-    hideHistory();
+    showThread = false;
+    showingHistory = false;
     busy = false;
     root.classList.remove("is-busy");
     if (messagesEl) messagesEl.innerHTML = "";
     if (historyEl) historyEl.innerHTML = "";
-    if (input) input.value = "";
+    composers.forEach((composer) => {
+      if (composer.input) composer.input.value = "";
+    });
     messages = loadSavedChat();
     sessionId = readLocalBag().currentId || "";
     if (messages.length && !sessionId) sessionId = newChatId();
@@ -917,31 +948,38 @@
     setState("closed", { skipFocus: true });
   }
 
-  async function sendMessage(raw) {
+  function focusOpenComposer() {
+    const field = threadCol && !threadCol.hidden ? threadComposer.input : historyComposer.input;
+    if (field && state() !== "closed") field.focus({ preventScroll: true });
+  }
+
+  async function sendMessage(raw, opts = {}) {
+    const field = opts.composer?.input || null;
     if (!signedIn()) {
-      minimizeChat();
+      closeAllChats();
       return;
     }
     const text = String(raw || "").trim();
     if (!text || busy) return;
     if (!isPreview() && !hasChatKey()) {
-      if (input) input.value = "";
+      if (field) field.value = "";
       syncComposerSize();
-      setState("panel");
+      setState("panel", { focusComposer: historyComposer });
       window.__epsynapseOpenChatKey?.();
       return;
     }
+    if (opts.fresh) await beginNewThread();
+    showThread = true;
     clearGuide();
-    if (state() !== "panel") setState("panel");
+    setState("panel", { skipFocus: true });
     messages.push({ role: "user", content: text });
     appendTurn("user", text);
     const slot = appendTurn("assistant", "", "Thinking…");
-    if (input) input.value = "";
+    if (field) field.value = "";
     syncComposerSize();
     busy = true;
     root.classList.add("is-busy");
 
-    hideHistory();
     const headers = authHeaders();
     const gen = accountGen;
 
@@ -961,7 +999,7 @@
           root.classList.remove("is-busy");
           if (showingHistory) renderHistory();
           else if (sessionId) markChatRead(sessionId);
-          if (input && state() !== "closed") input.focus({ preventScroll: true });
+          focusOpenComposer();
         }
       }
       return;
@@ -1087,34 +1125,47 @@
         root.classList.remove("is-busy");
         if (showingHistory) renderHistory();
         else if (sessionId) markChatRead(sessionId);
-        if (input && state() !== "closed") input.focus({ preventScroll: true });
+        focusOpenComposer();
       }
     }
   }
+
+  function bindComposerEvents(composer) {
+    composer.form?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      sendMessage(composer.input?.value, {
+        composer,
+        fresh: composer.role === "history",
+      });
+    });
+    composer.input?.addEventListener("input", () => syncComposerSize());
+    composer.input?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      sendMessage(composer.input.value, {
+        composer,
+        fresh: composer.role === "history",
+      });
+    });
+  }
+  composers.forEach(bindComposerEvents);
 
   launcher?.addEventListener("click", (event) => {
     event.preventDefault();
     openChat();
   });
-  clearBtns.forEach((btn) => {
+  closeAllBtns.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      clearChat();
+      closeAllChats();
     });
   });
-  minimizeBtns.forEach((btn) => {
+  closeThreadBtns.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      minimizeChat();
-    });
-  });
-  historyBtns.forEach((btn) => {
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleHistory();
+      closeThreadPanel();
     });
   });
   historyEl?.addEventListener("pointerdown", (event) => {
@@ -1131,84 +1182,14 @@
     historyPointerSid = null;
     if (sid) openHistoryChat(sid);
   });
-  historyScrim?.addEventListener("click", () => {
-    hideHistory({ markVisibleRead: true });
-  });
 
-  const SWIPE_MIN = 56;
-  const swipe = {
-    active: false,
-    startX: 0,
-    startY: 0,
-    fromBg: false,
-    axis: "",
-  };
-
-  function historySwipeOpenTarget(node) {
-    if (!node || typeof node.closest !== "function") return false;
-    if (node.closest(".yan-chat-history, .yan-chat-history-btn, .yan-chat-send, .yan-chat-input, .yan-chat-close, .yan-chat-bubble, a, button, textarea, input")) {
-      return false;
-    }
-    return Boolean(messagesEl && (node === messagesEl || messagesEl.contains(node)));
-  }
-
-  function onHistorySwipeDown(event) {
-    if (event.pointerType !== "touch") return;
-    if (event.button && event.button !== 0) return;
-    swipe.active = true;
-    swipe.startX = event.clientX;
-    swipe.startY = event.clientY;
-    swipe.fromBg = historySwipeOpenTarget(event.target);
-    swipe.axis = "";
-  }
-
-  function onHistorySwipeMove(event) {
-    if (!swipe.active || event.pointerType !== "touch") return;
-    const dx = event.clientX - swipe.startX;
-    const dy = event.clientY - swipe.startY;
-    if (!swipe.axis) {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      swipe.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
-    }
-    if (swipe.axis !== "x") return;
-    if (!showingHistory && swipe.fromBg && state() === "panel" && dx > SWIPE_MIN) {
-      swipe.active = false;
-      showHistory();
-    } else if (showingHistory && dx < -SWIPE_MIN) {
-      swipe.active = false;
-      hideHistory({ markVisibleRead: true });
-    }
-  }
-
-  function onHistorySwipeUp() {
-    swipe.active = false;
-  }
-
-  root.addEventListener("pointerdown", onHistorySwipeDown);
-  window.addEventListener("pointermove", onHistorySwipeMove, { passive: true });
-  window.addEventListener("pointerup", onHistorySwipeUp);
-  window.addEventListener("pointercancel", onHistorySwipeUp);
-  input?.addEventListener("focus", () => {
-    if (showingHistory) hideHistory({ markVisibleRead: true });
-  });
-  form?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    sendMessage(input?.value);
-  });
-  input?.addEventListener("input", syncComposerSize);
-  window.addEventListener("resize", syncComposerSize);
-  input?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-    event.preventDefault();
-    sendMessage(input.value);
+  window.addEventListener("resize", () => {
+    if (state() !== "closed") syncLayout();
+    syncComposerSize();
   });
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || state() === "closed") return;
-    if (showingHistory) {
-      hideHistory({ markVisibleRead: true });
-      return;
-    }
-    minimizeChat();
+    closeAllChats();
   });
   window.addEventListener("epsynapse-account", resetForAccount);
 
