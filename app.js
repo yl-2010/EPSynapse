@@ -2441,8 +2441,15 @@
   }
 
   function homeClasses() {
-    const scheduled = (lastHome.classes || []).filter((c) => !c.freePeriod && !isHiddenClassCourse(c));
-    if (scheduled.length) return scheduled;
+    const hidden = hiddenCourseIdSet();
+    const listed = lastHome.classes || [];
+    if (listed.length || hidden.size) {
+      return listed.filter((c) => {
+        if (c.freePeriod || isHiddenClassCourse(c)) return false;
+        const id = String(c.canvasCourseId || c.courseId || c.id || "");
+        return !id || !hidden.has(id);
+      });
+    }
     return (lastHome.courses || []).filter((c) => !isHiddenClassCourse(c));
   }
 

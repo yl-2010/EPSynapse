@@ -515,6 +515,59 @@ export async function listCourses(host, token) {
   return attachEnrollmentGrades(host, token, mapped);
 }
 
+function htmlToText(raw) {
+  return String(raw || "")
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "- ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Teacher notes on a submission. The student's own replies stay off the dashboard. */
+export function teacherCommentsFromSubmission(row, selfId = "") {
+  const self = String(selfId || "");
+  const list = Array.isArray(row?.submission_comments) ? row.submission_comments : [];
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const text = String(item?.comment || "").trim();
+    const id = String(item?.id || "");
+    if (!text || (id && seen.has(id))) continue;
+    const author = String(item?.author_id || "");
+    if (self && author && author === self) continue;
+    if (id) seen.add(id);
+    const at = String(item?.created_at || "").trim();
+    out.push({ id, createdAt: at, visibleAt: at, comment: text });
+  }
+  return out.slice(-12);
+}
+
+function mergeCommentLists(a, b) {
+  const out = [];
+  const seen = new Set();
+  for (const row of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+    const id = String(row?.id || row?.comment || "");
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(row);
+  }
+  return out;
+}
+
+function commentIsRecent(comment, now = Date.now()) {
+  const ms = Date.parse(String(comment?.createdAt || ""));
+  if (!Number.isFinite(ms)) return false;
+  return now - ms < 72 * 60 * 60 * 1000;
+}
+
 function workFromSubmission(host, row) {
   const asg = row?.assignment || {};
   const title = String(asg.name || asg.title || "").trim();
@@ -598,6 +651,7 @@ function assignmentFromTodo(host, item, coursesById) {
     done,
     plannerOverrideId: String(item.planner_override?.id || "").trim(),
     plannableType: String(item.plannable_type || "assignment").trim() || "assignment",
+    description: htmlToText(asg.description || item.description || ""),
   };
 }
 
@@ -622,6 +676,7 @@ function assignmentFromPlanner(host, item, coursesById) {
     done: Boolean(item.planner_override?.marked_complete || item.submissions?.submitted),
     plannerOverrideId: String(item.planner_override?.id || "").trim(),
     plannableType: type || "assignment",
+    description: htmlToText(p.description || p.details || item.description || ""),
   };
 }
 
@@ -649,6 +704,8 @@ export async function listAssignments(host, token) {
       done: Boolean(prev.done || row.done),
       plannerOverrideId: prev.plannerOverrideId || row.plannerOverrideId,
       plannableType: prev.plannableType || row.plannableType,
+      description: prev.description || row.description || "",
+      canvasComments: mergeCommentLists(prev.canvasComments, row.canvasComments),
     });
   };
 
@@ -673,6 +730,53 @@ export async function listAssignments(host, token) {
   } catch {
     // todo-only is fine
   }
+
+  const self = await canvasFetch(host, token, "/users/self").catch(() => null);
+  const selfId = String(self?.id || "");
+  await Promise.all(
+    courses.slice(0, 8).map(async (course) => {
+      const id = encodeURIComponent(String(course?.id || ""));
+      if (!id) return;
+      const rows = await canvasFetch(
+        host,
+        token,
+        `/courses/${id}/students/submissions?student_ids[]=self&include[]=submission_comments&include[]=assignment&per_page=30`,
+        1
+      ).catch(() => []);
+      if (!Array.isArray(rows)) return;
+      for (const row of rows) {
+        const comments = teacherCommentsFromSubmission(row, selfId);
+        const canvasId = String(row?.assignment?.id || row?.assignment_id || "");
+        if (!canvasId) continue;
+        const description = htmlToText(row?.assignment?.description);
+        const prev = seen.get(canvasId);
+        if (prev) {
+          if (comments.length) prev.canvasComments = mergeCommentLists(prev.canvasComments, comments);
+          if (description && !prev.description) prev.description = description;
+          continue;
+        }
+        if (!comments.some((item) => commentIsRecent(item))) continue;
+        const asg = row.assignment || {};
+        const title = String(asg.name || "").trim();
+        if (!title) continue;
+        seen.set(canvasId, {
+          id: canvasId,
+          canvasId,
+          canvasLink: absCanvasUrl(host, asg.html_url),
+          title,
+          courseName: prettyCourseName(course?.name || ""),
+          courseId: String(course.id || asg.course_id || ""),
+          due: String(asg.due_at || "").trim(),
+          tag: inferTag({ ...asg, name: title, title }),
+          done: Boolean(row.submitted_at),
+          description,
+          canvasComments: comments,
+          plannerOverrideId: "",
+          plannableType: "assignment",
+        });
+      }
+    })
+  );
 
   return [...seen.values()]
     .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")))
