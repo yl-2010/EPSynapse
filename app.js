@@ -9,6 +9,11 @@
   const LS_DOOR = "epsynapse.door";
   const SS_GNONCE = "epsynapse.gnonce";
   const LS_PREFIX = "epsynapse.";
+  const PREVIEW = (() => {
+    if (window.__EPSYNAPSE_PREVIEW === true) return true;
+    const path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+    return path === "/preview" || path.startsWith("/preview/");
+  })();
 
   const loading = document.getElementById("stage-loading");
   const stage = document.getElementById("stage-full");
@@ -283,7 +288,63 @@
     return localStorage.getItem(LS_SID) || "";
   }
 
+  function previewQuery(path, key) {
+    const q = String(path || "").split("?")[1] || "";
+    return new URLSearchParams(q).get(key) || "";
+  }
+
+  function previewApi(path, opts = {}) {
+    const method = String(opts.method || "GET").toUpperCase();
+    const classId = previewQuery(path, "classId");
+    if (classId && String(path).includes("/class-files")) {
+      return { files: PREVIEW_CLASS_FILES[classId] || [] };
+    }
+    const todoId = previewQuery(path, "todoId");
+    if (todoId && String(path).includes("/todo-files")) {
+      return { files: PREVIEW_TODO_FILES[todoId] || [] };
+    }
+    if (String(path).includes("/onedrive/files")) return { files: [], error: "" };
+    if (method === "GET" && String(path).startsWith("/v1/me/notes/")) {
+      const id = decodeURIComponent(String(path).split("?")[0].split("/").pop() || "");
+      const note = (lastHome.notes || []).find((n) => String(n.id) === id);
+      return note ? { note } : {};
+    }
+    if (method === "POST" && String(path) === "/v1/me/notes") {
+      let text = "";
+      try {
+        text = JSON.parse(opts.body || "{}").text || "";
+      } catch {
+        text = "";
+      }
+      const title = String(text).split("\n")[0].trim().slice(0, 60) || "Note";
+      return {
+        note: {
+          id: `note-${Date.now()}`,
+          title,
+          subject: "Biology",
+          classId: "bio",
+          text,
+        },
+      };
+    }
+    if (method === "PATCH" && String(path).startsWith("/v1/me/notes/")) {
+      const id = decodeURIComponent(String(path).split("?")[0].split("/").pop() || "");
+      const note = (lastHome.notes || []).find((n) => String(n.id) === id);
+      if (!note) return {};
+      let subject = note.subject || "";
+      try {
+        subject = JSON.parse(opts.body || "{}").subject || subject;
+      } catch {
+        /* keep the current class */
+      }
+      return { note: { ...note, subject, userGoldSubject: subject } };
+    }
+    if (path === "/v1/me" || path === "/v1/me/agent") return me || {};
+    return {};
+  }
+
   async function api(path, opts = {}) {
+    if (PREVIEW) return previewApi(path, opts);
     const headers = Object.assign({ Accept: "application/json" }, opts.headers || {});
     const session = sid();
     if (session) headers["X-EPSynapse-Session"] = session;
@@ -584,6 +645,7 @@
   }
 
   async function startGoogleRedirect() {
+    if (PREVIEW) return;
     if (!googleClientId) {
       try {
         const cfg = await api("/v1/auth/google/config");
@@ -815,6 +877,7 @@
   }
 
   async function signOutGoogle() {
+    if (PREVIEW) return;
     try {
       await api("/v1/me/logout", { method: "POST", body: "{}" });
     } catch {
@@ -852,6 +915,10 @@
   async function deleteAccount(prefix) {
     const status = document.getElementById(`${prefix}-delete-status`);
     const ok = document.getElementById(`${prefix}-delete-ok`);
+    if (PREVIEW) {
+      setStatus(status, "This preview doesn't delete accounts.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setStatus(status, NEED_GOOGLE);
       return;
@@ -941,6 +1008,10 @@
   }
 
   async function saveChatKey() {
+    if (PREVIEW) {
+      setStatus(keyStatus, "This preview doesn't save keys.");
+      return false;
+    }
     if (!signedInViaGoogle()) {
       setStatus(keyStatus, NEED_GOOGLE);
       return false;
@@ -1243,9 +1314,20 @@
     if (/^\/epschedule$/i.test(path)) history.replaceState({}, "", "/");
   }
 
+  function appPath(path) {
+    const raw = String(path || "/");
+    const next = raw.startsWith("/") ? raw : `/${raw}`;
+    if (!PREVIEW) return next;
+    if (next === "/" || next === "/preview") return "/preview";
+    if (next.startsWith("/preview/")) return next;
+    return `/preview${next}`;
+  }
+
   function currentRoute() {
     dropStaleHomePath();
-    const path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+    let path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+    if (path === "/preview") path = "/";
+    else if (path.startsWith("/preview/")) path = path.slice("/preview".length) || "/";
     const classMatch = path.match(/^\/class\/([^/]+)$/);
     if (classMatch) return { page: "class", id: decodeURIComponent(classMatch[1]) };
     const noteMatch = path.match(/^\/note\/([^/]+)$/);
@@ -1253,7 +1335,7 @@
     const todoMatch = path.match(/^\/todo\/([^/]+)$/);
     if (todoMatch) return { page: "todo", id: decodeURIComponent(todoMatch[1]) };
     if (path === "/grades") {
-      history.replaceState({}, "", "/");
+      history.replaceState({}, "", appPath("/"));
       return { page: "home" };
     }
     return { page: "home" };
@@ -1296,7 +1378,7 @@
   window.__epsynapseUiContext = agentUiContext;
 
   function goTo(path) {
-    const next = path || "/";
+    const next = appPath(path || "/");
     if (location.pathname !== next) history.pushState({}, "", next);
     routeAndRender();
     window.scrollTo(0, 0);
@@ -2018,7 +2100,7 @@
       ? `<span class="edu-meta edu-course">${escapeHtml(prettyCourseName(t.courseName))}</span>`
       : "";
     const id = t.id || t.canvasId || "";
-    const href = id ? `/todo/${encodeURIComponent(id)}` : "/";
+    const href = id ? appPath(`/todo/${encodeURIComponent(id)}`) : appPath("/");
     const day = todoDayKey(t);
     return `<li class="edu-row edu-todo${t.done ? " is-done" : ""} ${toneClass(workTone(t))}" data-id="${escapeHtml(id)}" data-tag="${escapeHtml(tag)}" data-due="${escapeHtml(t.due || "")}" data-due-date="${escapeHtml(day)}">
       <button type="button" class="edu-check${t.done ? " is-checked" : ""}" data-liquid-glass="circle" data-filter-id="lg-check-${escapeHtml(t.id)}" data-todo-id="${escapeHtml(id)}" aria-label="${t.done ? "Mark incomplete" : "Mark complete"}"><span class="edu-check-dot"></span></button>
@@ -2032,7 +2114,7 @@
 
   function classHref(c) {
     const id = c && (c.id || c.courseId);
-    return id ? `/class/${encodeURIComponent(id)}` : "/";
+    return id ? appPath(`/class/${encodeURIComponent(id)}`) : appPath("/");
   }
 
   function isCurrentClass(c) {
@@ -2319,7 +2401,7 @@
     const rows = (lastHome.notes || [])
       .slice(0, 8)
       .map((n) => {
-        const href = `/note/${encodeURIComponent(n.id)}`;
+        const href = appPath(`/note/${encodeURIComponent(n.id)}`);
         return `<li class="edu-row">
           <a class="edu-row-link" data-route href="${escapeHtml(href)}">
             <span class="edu-name">${escapeHtml(n.title || n.subject || "Note")}</span>
@@ -2718,7 +2800,7 @@
     if (!klass) {
       appEl.classList.add("is-settled");
       appEl.innerHTML = `
-        <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+        <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
         <p class="edu-empty">No class with that id. Upload a term schedule PDF or connect Canvas.</p>
       `;
       return;
@@ -2735,7 +2817,7 @@
     });
     const noteRows = notes
       .map((n) => {
-        const href = `/note/${encodeURIComponent(n.id)}`;
+        const href = appPath(`/note/${encodeURIComponent(n.id)}`);
         return `<li class="edu-row">
           <a class="edu-row-link" data-route href="${escapeHtml(href)}">
             <span class="edu-name">${escapeHtml(n.title || n.subject || "Note")}</span>
@@ -2767,7 +2849,7 @@
     const meets = llm ? meetsPanelHtml(klass) : "";
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
-      <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+      <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
       <header class="edu-hero edu-hero--detail${canvas ? " edu-hero--detail-canvas" : ""} edu-hero--class ${toneClass(classTone(klass))}">
         <div class="edu-hero-lead">
           <h1 class="edu-hero-title edu-hero-title--class">${period}<span class="edu-hero-class-name">${escapeHtml(fullerClassName(klass.name, courseGrade?.name))}</span></h1>
@@ -2805,7 +2887,7 @@
     if (!t) {
       appEl.classList.add("is-settled");
       appEl.innerHTML = `
-        <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+        <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
         <p class="edu-empty">That todo is not on this account.</p>
       `;
       return;
@@ -2824,7 +2906,7 @@
     const desc = String(t.description || "");
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
-      <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+      <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
       <header class="edu-hero edu-hero--detail edu-hero--detail-canvas ${toneClass(workTone(t))}">
         <div class="edu-hero-lead">
           <h1 class="edu-hero-title"><span class="edu-tag edu-tag-${escapeHtml(tag)}">${escapeHtml(tag)}</span> ${escapeHtml(t.title || "Todo")}</h1>
@@ -2897,7 +2979,7 @@
     if (!note) {
       appEl.classList.add("is-settled");
       appEl.innerHTML = `
-        <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+        <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
         <p class="edu-empty">That note is not on this account.</p>
       `;
       return;
@@ -2905,7 +2987,7 @@
     const gold = note.userGoldSubject || note.subject || "";
     appEl.classList.add("is-settled");
     appEl.innerHTML = `
-      <p class="edu-home-mark"><a class="edu-home-research" data-route href="/">Back</a></p>
+      <p class="edu-home-mark"><a class="edu-home-research" data-route href="${appPath("/")}">Back</a></p>
       <header class="edu-hero edu-hero--detail">
         <div class="edu-hero-lead">
           <h1 class="edu-hero-title">${escapeHtml(note.title || "Note")}</h1>
@@ -3015,6 +3097,10 @@
   }
 
   async function loadDashboard() {
+    if (PREVIEW) {
+      routeAndRender();
+      return;
+    }
     if (!signedInViaGoogle() || isPaused()) {
       applyAuthGate();
       return;
@@ -3312,6 +3398,10 @@
   }
 
   async function removeChatKey(index) {
+    if (PREVIEW) {
+      setStatus(keyStatus, "This preview doesn't save keys.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setStatus(keyStatus, NEED_GOOGLE);
       return;
@@ -3376,7 +3466,268 @@
     document.documentElement.dataset.modelProvider = providerSel.value || chosen;
   }
 
+  function previewDays(start, end) {
+    return ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => ({ day, start, end }));
+  }
+
+  function previewAt(daysFromNow, hour) {
+    const d = new Date();
+    d.setDate(d.getDate() + daysFromNow);
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  }
+
+  const PREVIEW_CLASS_FILES = {
+    bio: [{ id: "local:bio-handout", name: "Membrane lab handout.pdf", source: "upload" }],
+    alg: [{ id: "local:alg-set", name: "Problem set 4.pdf", source: "upload" }],
+    hist: [{ id: "local:hist-map", name: "Blank map.pdf", source: "upload" }],
+    art: [{ id: "local:art-ref", name: "Still life reference.pdf", source: "upload" }],
+    eng: [{ id: "local:eng-prompt", name: "Essay prompt.pdf", source: "upload" }],
+  };
+
+  const PREVIEW_TODO_FILES = {
+    "todo-membrane": [{ id: "local:membrane-outline", name: "Outline template.pdf", source: "upload" }],
+  };
+
+  function previewMe() {
+    return {
+      email: "morgan.quill@larkspur.example",
+      googleName: "Morgan Quill",
+      displayName: "Morgan Quill",
+      door: "other",
+      paused: false,
+      canvasConnected: false,
+      canvasHost: "",
+      modelProvider: "groq",
+      modelKeySet: true,
+      modelKeyCount: 1,
+      modelKeyHint: "demo",
+      msClientMode: "off",
+      msConfigured: false,
+    };
+  }
+
+  function previewHome() {
+    const classes = [
+      {
+        id: "bio",
+        name: "Biology",
+        period: "A",
+        term: "fall",
+        subject: "Biology",
+        freePeriod: false,
+        teacher: "Dr. Plover",
+        room: "12",
+        meetings: previewDays("08:15", "09:05"),
+      },
+      {
+        id: "alg",
+        name: "Algebra 2",
+        period: "B",
+        term: "fall",
+        subject: "Mathematics",
+        freePeriod: false,
+        teacher: "Mx. Fern",
+        room: "4",
+        meetings: previewDays("09:15", "10:05"),
+      },
+      {
+        id: "hist",
+        name: "World History",
+        period: "C",
+        term: "fall",
+        subject: "History",
+        freePeriod: false,
+        teacher: "Coach Bramble",
+        room: "21",
+        meetings: previewDays("10:20", "11:10"),
+      },
+      {
+        id: "art",
+        name: "Studio Art",
+        period: "D",
+        term: "fall",
+        subject: "Art",
+        freePeriod: false,
+        teacher: "Ms. Nimbus",
+        room: "8",
+        meetings: previewDays("12:40", "13:30"),
+      },
+      {
+        id: "eng",
+        name: "English 10",
+        period: "E",
+        term: "fall",
+        subject: "English",
+        freePeriod: false,
+        teacher: "Mr. Lumen",
+        room: "16",
+        meetings: previewDays("13:40", "14:30"),
+      },
+    ];
+    const assignments = [
+      {
+        id: "todo-membrane",
+        title: "Membrane lab outline",
+        tag: "HW",
+        due: previewAt(1, 15),
+        courseName: "Biology",
+        courseId: "bio",
+        classId: "bio",
+        done: false,
+        description: "Write the question, the method, and what you expect the cells to do.",
+      },
+      {
+        id: "todo-set",
+        title: "Problem set 4",
+        tag: "HW",
+        due: previewAt(2, 16),
+        courseName: "Algebra 2",
+        courseId: "alg",
+        classId: "alg",
+        done: false,
+        description: "Problems 12 through 18. Show the quadratic formula when you use it.",
+      },
+      {
+        id: "todo-map",
+        title: "Map quiz",
+        tag: "QA",
+        due: previewAt(3, 10),
+        courseName: "World History",
+        courseId: "hist",
+        classId: "hist",
+        done: false,
+        description: "Label the rivers and the two capitals from this week's reading.",
+      },
+      {
+        id: "todo-still",
+        title: "Still life sketch",
+        tag: "CW",
+        due: previewAt(5, 14),
+        courseName: "Studio Art",
+        courseId: "art",
+        classId: "art",
+        done: false,
+        description: "Graphite on the large sheet. Keep the bottle and the pear in the frame.",
+      },
+      {
+        id: "todo-essay",
+        title: "Essay draft",
+        tag: "CW",
+        due: previewAt(-2, 15),
+        courseName: "English 10",
+        courseId: "eng",
+        classId: "eng",
+        done: true,
+        description: "Two pages on the short story. Turned in.",
+      },
+      {
+        id: "todo-vocab",
+        title: "Vocab quiz",
+        tag: "QA",
+        due: previewAt(-4, 9),
+        courseName: "English 10",
+        courseId: "eng",
+        classId: "eng",
+        done: true,
+        description: "Twenty words from the last packet.",
+      },
+    ];
+    const notes = [
+      {
+        id: "note-membrane",
+        title: "Cell membrane",
+        subject: "Biology",
+        classId: "bio",
+        text: "The membrane is a lipid bilayer. Proteins sit in it and move things in and out. Review the diagram before the lab.",
+      },
+      {
+        id: "note-quadratic",
+        title: "Quadratic formula",
+        subject: "Algebra 2",
+        classId: "alg",
+        text: "For ax^2 + bx + c = 0, x equals negative b plus or minus the square root of b^2 - 4ac, over 2a. Finish problems 12 through 18.",
+      },
+      {
+        id: "note-treaty",
+        title: "Larkspur treaty",
+        subject: "World History",
+        classId: "hist",
+        text: "The treaty ends the maple war in the textbook. Know the terms and who signed.",
+      },
+    ];
+    const grades = [
+      {
+        id: "bio",
+        name: "Biology",
+        currentScore: 93,
+        currentGrade: "A",
+        work: [{ id: "todo-membrane", score: 18, pointsPossible: 20 }],
+      },
+      { id: "alg", name: "Algebra 2", currentScore: 88, currentGrade: "B", work: [] },
+      { id: "hist", name: "World History", currentScore: 91, currentGrade: "A", work: [] },
+      { id: "art", name: "Studio Art", currentScore: 96, currentGrade: "A", work: [] },
+      {
+        id: "eng",
+        name: "English 10",
+        currentScore: 90,
+        currentGrade: "A",
+        work: [{ id: "todo-essay", score: 44, pointsPossible: 50 }],
+      },
+    ];
+    return {
+      courses: [],
+      assignments,
+      files: [],
+      filesError: "",
+      messages: [],
+      mailError: "",
+      events: [],
+      classes,
+      meetings: [],
+      schedule: {
+        source: "llm",
+        noBellTimes: false,
+        school: "Larkspur Day School",
+        termLabel: "Fall",
+        todayKey: "",
+      },
+      notes,
+      grades,
+      classFiles: [],
+      classFilesFor: "",
+      classFilesError: "",
+      todoFiles: [],
+      todoFilesFor: "",
+      todoFilesError: "",
+    };
+  }
+
+  function bootPreview() {
+    apiBase = "preview://offline";
+    window.__epsynapseApiBase = apiBase;
+    me = previewMe();
+    lastHome = previewHome();
+    fillProviders([
+      { id: "groq", label: "Groq", recommended: true },
+      { id: "gemini", label: "Gemini" },
+      { id: "openrouter", label: "OpenRouter" },
+    ]);
+    fillFormFromMe();
+    applyAgentFromMe();
+    paintAccount();
+    paintCanvasToken();
+    paintOnedrive();
+    paintOutlook();
+    paintTeams();
+    routeAndRender();
+  }
+
   async function boot() {
+    if (PREVIEW) {
+      bootPreview();
+      return;
+    }
     dropStaleHomePath();
     try {
       const runtime = await fetch("/runtime-config.json", { cache: "no-store" }).then((r) => r.json());
@@ -3448,6 +3799,10 @@
   }
 
   async function uploadSchedulePdf() {
+    if (PREVIEW) {
+      setScheduleStatus("This preview already has a schedule.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setScheduleStatus(NEED_GOOGLE);
       return;
@@ -3503,6 +3858,10 @@
   document.getElementById("schedule-pick")?.addEventListener("click", () => {
     const input = document.getElementById("schedulePdf");
     if (!input) return;
+    if (PREVIEW) {
+      setScheduleStatus("This preview already has a schedule.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setScheduleStatus(NEED_GOOGLE);
       return;
@@ -3600,6 +3959,10 @@
       return;
     }
     const canvasStatus = document.getElementById("canvas-status");
+    if (PREVIEW) {
+      setStatus(canvasStatus, "This preview doesn't save changes.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setStatus(canvasStatus, NEED_GOOGLE);
       return;
@@ -4133,6 +4496,7 @@
   }
 
   async function disconnectMs(prefix) {
+    if (PREVIEW) return;
     const svc = msService(prefix);
     if (!svc || !signedInViaGoogle()) return;
     const statusEl = svc.statusEl();
@@ -4187,6 +4551,7 @@
   }
 
   async function requestMsConsent(prefix) {
+    if (PREVIEW) return;
     const svc = msService(prefix);
     if (!svc || !signedInViaGoogle()) return;
     const statusEl = svc.statusEl();
@@ -4525,6 +4890,13 @@
   }
 
   document.getElementById("onedrive-upload")?.addEventListener("change", async () => {
+    if (PREVIEW) {
+      const input = document.getElementById("onedrive-upload");
+      const status = document.getElementById("onedrive-upload-status");
+      if (input) input.value = "";
+      if (status) status.textContent = "This preview doesn't save files.";
+      return;
+    }
     const input = document.getElementById("onedrive-upload");
     const file = input && input.files && input.files[0];
     if (!file) return;
@@ -4652,7 +5024,7 @@
     if (!a) return;
     ev.preventDefault();
     const id = a.getAttribute("data-vault-id");
-    if (!id) return;
+    if (!id || PREVIEW) return;
     try {
       const headers = { Accept: "*/*" };
       const session = sid();
@@ -4966,6 +5338,10 @@
   });
 
   document.getElementById("key-clear").addEventListener("click", async () => {
+    if (PREVIEW) {
+      setStatus(keyStatus, "This preview doesn't save keys.");
+      return;
+    }
     if (!signedInViaGoogle()) {
       setStatus(keyStatus, NEED_GOOGLE);
       return;
@@ -4987,6 +5363,7 @@
   });
 
   providerSel.addEventListener("change", async () => {
+    if (PREVIEW) return;
     if (!signedInViaGoogle()) return;
     const provider = providerSel.value || "groq";
     localStorage.setItem(LS_PROV, provider);

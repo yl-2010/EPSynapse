@@ -6,6 +6,14 @@
   const root = document.getElementById("edu-chat");
   if (!root) return;
 
+  const PREVIEW_WELCOME = "Hi Morgan. Ask me about your classes.";
+
+  function isPreview() {
+    if (window.__EPSYNAPSE_PREVIEW === true) return true;
+    const path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+    return path === "/preview" || path.startsWith("/preview/");
+  }
+
   const LS_KEY = "epsynapse.agent.key";
   const LS_PROV = "epsynapse.agent.provider";
   const LS_SID = "epsynapse.sid";
@@ -528,6 +536,7 @@
     };
     upsertLocalThread(row);
     saveChat();
+    if (isPreview()) return;
     try {
       const res = await fetch(apiBase() + "/v1/agent/chats", {
         method: "POST",
@@ -654,6 +663,16 @@
   }
 
   async function listThreads() {
+    if (isPreview()) {
+      return readLocalBag().chats.map((c) => ({
+        sessionId: c.sessionId,
+        title: c.title,
+        preview: c.preview,
+        updated: c.updated,
+        started: c.started,
+        unread: chatHistoryIsUnread(c.updated, c.lastRead),
+      }));
+    }
     try {
       const res = await fetch(apiBase() + "/v1/agent/chats", {
         method: "GET",
@@ -714,6 +733,7 @@
       );
       if (row) applyHistoryDot(row, { unread: false, working: busy && id === sessionId });
     }
+    if (isPreview()) return;
     try {
       await fetch(apiBase() + "/v1/agent/chats/" + encodeURIComponent(id) + "/read", {
         method: "POST",
@@ -807,7 +827,7 @@
     }
     if (messages.length) await persistThread();
     let loaded = null;
-    try {
+    if (!isPreview()) try {
       const res = await fetch(apiBase() + "/v1/agent/chats/" + encodeURIComponent(id), {
         method: "GET",
         credentials: "include",
@@ -904,7 +924,7 @@
     }
     const text = String(raw || "").trim();
     if (!text || busy) return;
-    if (!hasChatKey()) {
+    if (!isPreview() && !hasChatKey()) {
       if (input) input.value = "";
       syncComposerSize();
       setState("panel");
@@ -924,6 +944,28 @@
     hideHistory();
     const headers = authHeaders();
     const gen = accountGen;
+
+    if (isPreview()) {
+      try {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        if (gen !== accountGen) return;
+        const answer = PREVIEW_WELCOME;
+        writeBubble(slot.body, "assistant", answer);
+        if (slot.think) slot.think.remove();
+        messages.push({ role: "assistant", content: answer });
+        saveChat();
+        await persistThread();
+      } finally {
+        if (gen === accountGen) {
+          busy = false;
+          root.classList.remove("is-busy");
+          if (showingHistory) renderHistory();
+          else if (sessionId) markChatRead(sessionId);
+          if (input && state() !== "closed") input.focus({ preventScroll: true });
+        }
+      }
+      return;
+    }
 
     try {
       const res = await postChat(headers, messages);

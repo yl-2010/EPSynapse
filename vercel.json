@@ -19,6 +19,9 @@
     }
   ],
   "rewrites": [
+    { "source": "/preview/class/:id", "destination": "/preview" },
+    { "source": "/preview/note/:id", "destination": "/preview" },
+    { "source": "/preview/todo/:id", "destination": "/preview" },
     { "source": "/class/:id", "destination": "/index" },
     { "source": "/note/:id", "destination": "/index" },
     { "source": "/todo/:id", "destination": "/index" },
