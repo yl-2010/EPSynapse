@@ -24,3 +24,7 @@ RateMyProfessor only works with a rubric and a floor on n. A named-teacher leade
 ## Comments
 
 Optional later. Free-text comments go through a small sentiment/topic model plus a general LLM. The admin board shows theme clusters, not every comment. Do not put identifiable free text on a public demo wall.
+
+## If the grades hub comes back
+
+**Academic Wrapped** (Prasham, 2026-12-02): year-end or term-end share card, Spotify Wrapped style. Canvas grades and assignment cadence, busiest class weeks, late-night submission streaks, GPA trend, maybe "you spent X hours in Adv Calc" if we have schedule + Screen Time hooks. Fun enough to post, no raw scores on the public card unless the student opts in. Ship only when Microsoft/Canvas sync is trustworthy again.
